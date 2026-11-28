@@ -36,15 +36,21 @@ import java.util.TreeMap;
  * man am Halt schaut), {@code neigung <Grad>}, {@code sonde} (Wasserstand in der Fenne 100 m vor dem Halt) oder
  * {@code sonde <Ost> <Nord>}, {@code boden <m NHN> <Umkreis m>} (seit X3b: Boden mindestens so hoch im Umkreis des Halts –
  * ein Anleger oder Steg, den das Gelände nicht kennt; sonst stünde die Kamera darunter).
+ * <p>
+ * Seit HalligHooge K4 (Werkbuch 183): mit {@code kutsche = <Nr>} ein Rundgang auf dem Bock eines Pferdebusses
+ * ({@link RundgangBau#regiebuchKutsche}). Der erste und jeder weitere Halt ohne {@code vorbei} ist ein Halt des Busses (Name
+ * wie in {@code Hooge.kutschen}: Anleger, Hanswarft, Kirchwarft); ein Halt mit {@code vorbei} ist ein Ort aus den Ortsnamen,
+ * an dem eine Zwischentafel erscheint. Dazu {@code ansicht} (Vorgabe bock), {@code raffer} unterwegs (Vorgabe 4), {@code vor}
+ * (s vor der ersten Abfahrt, Vorgabe 240).
  */
 public final class Rundgang {
     /** Ein Halt; Ost und Nord NaN, solange der Ort nur einen Namen hat. */
     public record Halt(String ort, double ost, double nord, String titel, String text, double blick, double neigung, boolean sonde, double sondeOst,
-                       double sondeNord, double bodenMin, double bodenUmkreis) {
+                       double sondeNord, double bodenMin, double bodenUmkreis, boolean vorbei) {
         public boolean hatLage() { return !Double.isNaN(ost); }
 
         /** Derselbe Halt an einer Lage. */
-        public Halt an(double o, double n) { return new Halt(ort, o, n, titel, text, blick, neigung, sonde, sondeOst, sondeNord, bodenMin, bodenUmkreis); }
+        public Halt an(double o, double n) { return new Halt(ort, o, n, titel, text, blick, neigung, sonde, sondeOst, sondeNord, bodenMin, bodenUmkreis, vorbei); }
     }
 
     public final File quelle;
@@ -127,7 +133,7 @@ public final class Rundgang {
             n = Double.parseDouble(on[1].replace(',', '.'));
         }
         double blick = Double.NaN, neig = Double.NaN, so = Double.NaN, sn = Double.NaN, bm = Double.NaN, bu = 0;
-        boolean sonde = false;
+        boolean sonde = false, vorbei = false;
         for (int i = 3; i < t.length; i++) {
             String[] a = t[i].strip().split("\\s+");
             switch (a[0].toLowerCase(Locale.GERMAN)) {
@@ -144,10 +150,12 @@ public final class Rundgang {
                         sn = zahl(a, 2);
                     }
                 }
-                default -> throw new IllegalArgumentException("unbekannt „" + t[i].strip() + "“ (blick, neigung, sonde, boden)");
+                // seit HalligHooge K4: mit dem Pferdebus nur vorbei (eine Zwischentafel, wenn er auf 60 m heran ist)
+                case "vorbei" -> vorbei = true;
+                default -> throw new IllegalArgumentException("unbekannt „" + t[i].strip() + "“ (blick, neigung, sonde, boden, vorbei)");
             }
         }
-        return new Halt(ort, o, n, t[1].strip(), t[2].strip(), blick, neig, sonde, so, sn, bm, bu);
+        return new Halt(ort, o, n, t[1].strip(), t[2].strip(), blick, neig, sonde, so, sn, bm, bu, vorbei);
     }
 
     private static double zahl(String[] a, int i) {

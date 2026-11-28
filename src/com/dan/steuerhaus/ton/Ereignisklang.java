@@ -13,7 +13,8 @@ import java.util.Map;
 /**
  * Seit S8c (Seegang Werkbuch, Datei 104, SF159 A): was in der Szene einmal klingt, mit den Stimmen aus
  * {@code com.dan.soundscape} – Brecher (dumpfer Schlag 60 → 35 Hz, Krachen, zurückfallendes Wasser), Überlauf und Bugschlag
- * (Schwall), das Typhon beim Ablegen (220 Hz, KVR), dazu die Maschinen der Schiffe in Fahrt (Zündfrequenz). Ort, Laufzeit
+ * (Schwall), das Typhon beim Ablegen (220 Hz, KVR), dazu die Maschinen der Schiffe in Fahrt (Zündfrequenz); seit HalligHooge K4
+ * der Hufschlag der Pferdebusse je Tritt (nach dem Belag) und das Rollen ihrer Räder (bis {@link #UMKREIS_HUF} m). Ort, Laufzeit
  * (Abstand / c) und Pegel nach 1/r rechnet soundscape für ein Ohr am Auge mit der Blickrichtung (Stereo). Der Teppich aus Wind
  * und Brandung bleibt {@link Klang}; beide werden addiert.
  * <ul>
@@ -26,6 +27,8 @@ import java.util.Map;
  */
 public final class Ereignisklang {
     public static final double UMKREIS = 300, UMKREIS_HORN = 3000, UMKREIS_MASCHINE = 500;
+    /** Seit HalligHooge K4 (F302 A): Hufschlag und rollende Räder bis so weit (m) [G]. */
+    public static final double UMKREIS_HUF = 150;
     public static final int STIMMEN = 8;
     /** Mischung mit dem Klang [G]: ein Effektivwert von 1 in soundscape sind 104 dB; Brecher in 30 m (rund 90 dB) liegen um 0,2. */
     public static final double MISCHUNG = 1.0;
@@ -65,6 +68,35 @@ public final class Ereignisklang {
         else if (letzte < 0) letzte = b.tonEreignisse.letzte();
         waehle(neu, ost, nord, hoehe);
         maschinen(b, ost, nord);
+        rollen(b, ost, nord);
+    }
+
+    private final Map<Integer, com.dan.soundscape.Roll> raeder = new HashMap<>();
+
+    /** Seit HalligHooge K4 (F302 A): die rollenden Wagen der Pferdebusse im Umkreis ({@code Buehne.rollen}). */
+    private void rollen(Buehne b, double ost, double nord) {
+        double[] r = b.rollen();
+        java.util.Set<Integer> da = new java.util.HashSet<>();
+        for (int i = 0; i + 5 < r.length; i += 6) {
+            int nr = (int) r[i + 5];
+            if (Math.hypot(r[i] - ost, r[i + 1] - nord) > UMKREIS_HUF) continue;
+            da.add(nr);
+            com.dan.soundscape.Roll ro = raeder.computeIfAbsent(nr, k -> {
+                com.dan.soundscape.Roll x = new com.dan.soundscape.Roll("Pferdebus " + (k + 1), 0, 0, 0);
+                s.rolls.add(x);
+                return x;
+            });
+            ro.x = r[i];
+            ro.y = r[i + 2];
+            ro.z = -r[i + 1];
+            ro.speed = r[i + 3];
+            ro.belag = (int) r[i + 4];
+        }
+        raeder.entrySet().removeIf(e -> {
+            if (da.contains(e.getKey())) return false;
+            s.rolls.remove(e.getValue());
+            return true;
+        });
     }
 
     /** Für {@code TonCheck}: wie {@link #setze} mit einer Liste neuer Ereignisse statt der Bühne (ohne Maschinen). */
@@ -75,7 +107,7 @@ public final class Ereignisklang {
         List<Buehne.Ton> nah = new ArrayList<>();
         for (Buehne.Ton t : neu) {
             double d = Math.sqrt(Math.pow(t.ost() - ost, 2) + Math.pow(t.nord() - nord, 2) + Math.pow(t.hoehe() - hoehe, 2));
-            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : UMKREIS)) nah.add(t);
+            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : t.art().startsWith("Huf") ? UMKREIS_HUF : UMKREIS)) nah.add(t);
             else weit++;
         }
         nah.sort(Comparator.comparingDouble((Buehne.Ton t) -> -t.staerke() / Math.max(1, Math.hypot(t.ost() - ost, t.nord() - nord))));
@@ -122,6 +154,10 @@ public final class Ereignisklang {
             case "Überlauf" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, t.staerke());
             case "Bugschlag" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, 0.5 * t.staerke());
             case "Typhon" -> s.event(Soundscape.Kind.TYFON, x, y, z, t.staerke());
+            // seit HalligHooge K4 (F302 A): Hufschlag je Tritt, der Belag steht in der Art
+            case "Huf Asphalt" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 0);
+            case "Huf Pflaster" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 1);
+            case "Huf weich" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 2);
             default -> { return; }
         }
         gespielt++;

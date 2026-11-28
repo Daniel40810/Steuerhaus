@@ -352,3 +352,14 @@ ersetzt wird nur, was besser trifft. Der Tidenkalender (`Hooge.gezeiten`) wächs
 
 Schema Stufe 5 (Sichten `HH_ANALYSE_V`, `HH_TIDE_VERLAUF_V`, `HH_MITTELWASSER_V`). Prüfung: `demo.MessungCheck` (17–20) und
 `demo.GezeitenCheck` (8 ohne Faktor, 11 Herkunft; Bild `DB5_Kalender_Herkunft.png`).
+
+## Pferdebusse (K3, K4, Werkbuch HalligHooge 181 und 183)
+
+| Teil | Was |
+|---|---|
+| `rundgang.KutschenBau` | `--kutschen`: die Strecken der Pferdebusse aus den fahrbaren OSM-Wegen (`kutschen.*` im Manifest) nach `kutschen.datei`; seit K4 mit dem Belag je Strecke (`strecke.<n>.belag`, aus `surface`) |
+| `rundgang.Rundgang`, `RundgangBau.regiebuchKutsche` | seit K4: ein Rundgang auf dem Bock (`kutsche = <Nr>`); Halte des Busses und Orte unterwegs (`vorbei`) |
+| `regie.Regiebuch`, `buehne.Regisseur` | seit K4: `kutsche <Nr> ab <Halt> [vor <s>]` (die Uhr an die Abfahrt nach dem Plan), `warte kutsche <Nr> an <Halt>`, `warte kutsche <Nr> bei <Ost> <Nord>` (60 m) |
+| `ton.Ereignisklang` | seit K4: Hufschlag je Tritt nach dem Belag („Huf Asphalt“ …) und rollende Räder (`Buehne.rollen`), bis 150 m |
+| `ausgabe.Ausgabe`, `buehne.Szenenapp` | seit K4: `--gespanne "s1 s2 s3"` – Standbild und Postkarte stellen die Pferdebusse dorthin, wo sie in der App gerade fahren; Vorlage „Vom Bock“ im Manifest |
+| `demo.PferdebusCheck` | Prüfung K4: Regiebuch, 4-fach zur Hanswarft mit Ton, „Weiter“ über den Halt ohne Sprung, Postkarte vom Bock (A6, 300 dpi) |

@@ -491,8 +491,9 @@ public final class SteuerhausCheck {
             if (sz.szenario(g.text("szenario", "ruhig")) == null) f1.add(q.getName() + ": Szenario " + g.text("szenario", "?"));
             String v = g.text("vorschau", "");
             if (!v.isEmpty() && sz.ansicht(v) == null) f1.add(q.getName() + ": Ansicht " + v);
+            boolean bock = g.werte.containsKey("kutsche");                    // seit K4: auf dem Bock, Halte der Pferdebusse
             for (var h : g.halte) {
-                boolean bekannt = h.hatLage() || at == null || at.orte.stream().anyMatch(o -> o.name().equalsIgnoreCase(h.ort()) || o.name().toLowerCase(java.util.Locale.GERMAN)
+                boolean bekannt = h.hatLage() || at == null || bock && (h.ort().equalsIgnoreCase("Anleger") || h.ort().equalsIgnoreCase("Kutschenplatz")) || at.orte.stream().anyMatch(o -> o.name().equalsIgnoreCase(h.ort()) || o.name().toLowerCase(java.util.Locale.GERMAN)
                         .startsWith(h.ort().toLowerCase(java.util.Locale.GERMAN)));
                 if (!bekannt) f1.add(q.getName() + ": Ort „" + h.ort() + "“ nicht im Atlas");
                 if (h.text().length() < 40) f1.add(q.getName() + ": Text zu „" + h.titel() + "“ fehlt oder ist kurz");
@@ -509,6 +510,16 @@ public final class SteuerhausCheck {
             for (var x : rb.fehler) f2.add(w.getName() + ": " + x);
             long tafeln = rb.zeilen.stream().filter(z -> z.befehl().equals("tafel")).count();
             long klicks = rb.zeilen.stream().filter(z -> z.befehl().equals("warte") && z.argumente().strip().equals("klick")).count();
+            if (bock) {                                                         // seit K4: je Halt Tafel, Klick, Abfahrt nach dem Plan; vorbei: unterwegs
+                long vorbei = g.halte.stream().filter(h -> h.vorbei()).count(), halte = g.halte.size() - vorbei;
+                long ku = rb.zeilen.stream().filter(z -> z.befehl().equals("kutsche")).count();
+                long un = rb.zeilen.stream().filter(z -> z.befehl().equals("unterwegs")).count();
+                if (tafeln != halte || klicks != halte || ku != halte || un != vorbei || !rb.fahrten.isEmpty())
+                    f2.add(w.getName() + ": " + tafeln + " Tafeln, " + klicks + " Halte, " + ku + " Abfahrten, " + un + " unterwegs, " + rb.fahrten.size()
+                            + " Fahrten bei " + halte + " Halten und " + vorbei + " Orten unterwegs");
+                gerechnet++;
+                continue;
+            }
             if (tafeln != g.halte.size() || klicks != g.halte.size() || rb.fahrten.size() != g.halte.size())
                 f2.add(w.getName() + ": " + tafeln + " Tafeln, " + klicks + " Halte, " + rb.fahrten.size() + " Fahrten bei " + g.halte.size() + " Halten");
             double tempo = g.zahl("tempo", 5), auge = g.zahl("auge", 1.8);
@@ -531,7 +542,7 @@ public final class SteuerhausCheck {
         }
         pruefe(zahl >= 2 && f1.isEmpty(), "X3 Prüfstein 1: Rundgänge lesbar, Orte im Atlas, Szenario und Vorschau bekannt, jeder Halt mit Text",
                 f1.isEmpty() ? namen.toString() : f1.subList(0, Math.min(6, f1.size())).toString(), "≥ 2, 0 Fehler");
-        pruefe(gerechnet == zahl && zahl > 0 && f2.isEmpty(), "X3 Prüfstein 2: Wege gerechnet – je Halt Tafel, Klick und Fahrt; Weg / Luftlinie 1 … 3, ≥ 60 % auf Wegen, Auge über dem Boden, Tempo",
+        pruefe(gerechnet == zahl && zahl > 0 && f2.isEmpty(), "X3 Prüfstein 2: Wege gerechnet – je Halt Tafel, Klick und Fahrt (auf dem Bock: Abfahrt nach dem Plan); Weg / Luftlinie 1 … 3, ≥ 60 % auf Wegen, Auge über dem Boden, Tempo",
                 f2.isEmpty() ? gerechnet + " von " + zahl : f2.subList(0, Math.min(6, f2.size())).toString(), "alle, 0 Fehler");
         if (!werte.isEmpty()) info("Strecken", werte.toString());
 

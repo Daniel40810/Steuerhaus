@@ -80,6 +80,7 @@ public final class Vorschau {
                         a.ansicht().setze(bl, b.gelaende, b.utm(), b.uhr().bei(t));
                         bl.groesse(BREITE, HOEHE);
                         if (mitSchwimmern.contains(a.ansicht().schluessel) || a.ansicht().bord != null) bl = schwimmer(b, a.ansicht(), bl, t);
+                        if (a.ansicht().kutsche != null) bl = kutsche(b, a.ansicht(), bl, t);   // seit K3: vom Bock
                         float[] p = b.standbild(bl, t);
                         BufferedImage bild = new BufferedImage(BREITE, HOEHE, BufferedImage.TYPE_INT_RGB);
                         for (int y = 0; y < HOEHE; y++)
@@ -127,6 +128,23 @@ public final class Vorschau {
             }
         }
         if (bk != null) b.bord(null);
+        aus.groesse(BREITE, HOEHE);
+        return aus;
+    }
+
+    /**
+     * Seit K3 (Werkbuch HalligHooge 181): die Pferdebusse nach dem Plan zur Zeit t und der Blick vom Bock; ohne sichtbares
+     * Gespann der Blick unverändert.
+     */
+    static Blick kutsche(Buehne b, Ansicht a, Blick bl, double t) {
+        b.kutschenStand(t);
+        com.dan.lauf.Kamera k = b.bordKamera(a);
+        Blick aus = bl;
+        if (k != null) {
+            Blick n = k.weiter(0, t, bl);
+            if (n != null) aus = n;
+        }
+        b.bordKamera(null);
         aus.groesse(BREITE, HOEHE);
         return aus;
     }

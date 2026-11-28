@@ -36,6 +36,7 @@ import java.util.Locale;
  * Seit X5 hat ein Video Ton ({@link com.dan.steuerhaus.ton.Klang}, je Bild aus dem Zustand), als AAC im MP4 oder als
  * {@code <ziel>.wav} neben der PNG-Folge; {@code --ohne-ton} lässt ihn weg.
  * … --postkarte a6|4k|quadrat (--lesezeichen … | --blick …) [--vorlage Name|Nummer] [--zeilen "Titel|Zeile"]
+ * … --standbild oder --postkarte dazu [--gespanne "s1 s2 s3"] (seit HalligHooge K4: die Pferdebusse an diesen Stellen, wie in der App)
  *      (seit X4: das Bild in der Bildfläche der Vorlage, ohne Einblendungen, mit Rahmen und Unterschrift; {@link Postkarte})
  * … --vergleichsfolge "Name" [--groesse 1080p] [--ziel ordner]   (seit Y1: ein Vergleich aus der Datei der Vergleiche)
  * … --vergleichsfolge jetzt --blick "…" --vergleich szenario [--ausrichten uhrzeit|hochwasser|„A | B“] [--bereich "-3 3"]
@@ -73,6 +74,7 @@ public final class Ausgabe {
                 case "--standbild" -> standbild = true;
                 case "--lesezeichen" -> lz = args[++i];
                 case "--blick" -> blick = args[++i];
+                case "--gespanne" -> gespanne = args[++i];                 // seit HalligHooge K4: die Pferdebusse wie in der App
                 case "--vergleich" -> vergleich = args[++i];
                 case "--ausrichten" -> ausrichten = args[++i];
                 case "--groesse" -> {
@@ -450,6 +452,9 @@ public final class Ausgabe {
         return new Object[] {s, t, bl};
     }
 
+    /** Seit HalligHooge K4 (F303 A): die Stellen der Pferdebusse aus der App ({@code --gespanne}); null: nach dem Plan. */
+    static String gespanne;
+
     static void standbild(Aufnahme a, String lz, String blick, File ziel) throws Exception {
         String sk;
         Instant t;
@@ -480,6 +485,7 @@ public final class Ausgabe {
         bl.groesse(a.o.breite(), a.o.hoehe());
         double ts = (t.toEpochMilli() - a.b.uhr().start.toEpochMilli()) / 1000.0;
         System.out.printf(Locale.GERMAN, "Ausgabe: Standbild %d × %d, %s, %s, Korn %.2f → %s%n", a.o.breite(), a.o.hoehe(), s.name, t, a.o.korn(), ziel);
+        a.b.kutschenSetze(ts, gespanne);                                    // seit K4
         byte[] rgb = a.standbild(bl, ts);
         schreibePng(rgb, a.o.breite(), a.o.hoehe(), ziel);
         long[] sp = a.b.speicher();
@@ -499,6 +505,7 @@ public final class Ausgabe {
         a.oeffne(s);
         double ts = (t.toEpochMilli() - a.b.uhr().start.toEpochMilli()) / 1000.0;
         System.out.printf(Locale.GERMAN, "Ausgabe: Postkarte %s, %s, Bild %d × %d, %s, %s → %s%n", f.name, v, a.o.breite(), a.o.hoehe(), s.name, t, ziel);
+        a.b.kutschenSetze(ts, gespanne);                                    // seit K4 (F303 A): die Pferdebusse wie in der App
         byte[] rgb = a.standbild(bl, ts);
         BufferedImage foto = new BufferedImage(a.o.breite(), a.o.hoehe(), BufferedImage.TYPE_INT_RGB);
         int[] px = new int[a.o.breite() * a.o.hoehe()];

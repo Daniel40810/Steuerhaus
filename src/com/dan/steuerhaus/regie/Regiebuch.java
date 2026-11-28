@@ -65,7 +65,8 @@ public final class Regiebuch {
         m.put("linien", "linien wasserstand|tiefe|trübung");
         m.put("einblendung", "einblendung alle|aus|<teil,teil>");
         m.put("thema", "thema labor|nautik");
-        m.put("warte", "warte uhr [TT.MM.] hh:mm | warte pegel [>|<] <m NHN> | warte landunter | warte fahrt | warte klick | warte szene");
+        m.put("warte", "warte uhr [TT.MM.] hh:mm | warte pegel [>|<] <m NHN> | warte landunter | warte fahrt | warte klick | warte szene"
+                + " | warte kutsche <Nr> an <Halt> | warte kutsche <Nr> bei <Ost> <Nord>");
         m.put("sage", "sage <Text>");
         m.put("lesezeichen", "lesezeichen <Name>");
         // seit Teil C (Werkbuch HalligHooge 134, F227 A): ein Buch spielt an dieser Stelle ein anderes ({@link #aufgeloest})
@@ -75,6 +76,8 @@ public final class Regiebuch {
         m.put("sonde", "sonde <Ost> <Nord> [Name]");
         // seit X3 (Werkbuch HalligHooge 148): eine Zwischentafel unterwegs (Rundgang); sie zählt nicht als Halt
         m.put("unterwegs", "unterwegs <Titel> | <Text>");
+        // seit HalligHooge K4 (Werkbuch 183): an die Abfahrt eines Pferdebusses nach dem Plan der Kutschen springen
+        m.put("kutsche", "kutsche <Nr> ab <Halt> [vor <s>]");
         BEFEHLE = Collections.unmodifiableMap(m);
     }
 
@@ -203,6 +206,8 @@ public final class Regiebuch {
         boolean ok = switch (befehl) {
             case "szenario", "ansicht", "fahrt", "sage", "lesezeichen", "folge", "tafel", "unterwegs" -> a.length >= 1;
             case "sonde" -> a.length >= 2 && zahl(a[0]) && zahl(a[1]);
+            // seit HalligHooge K4: an die Abfahrt eines Pferdebusses nach dem Plan springen („kutsche 1 ab Hanswarft vor 20“)
+            case "kutsche" -> a.length >= 3 && zahl(a[0]) && a[1].equals("ab") && (a.length < 5 || a[a.length - 2].equals("vor") && zahl(a[a.length - 1]));
             case "halt", "weiter" -> a.length == 0;
             case "raffer" -> a.length == 1 && zahl(a[0]);
             case "zeit" -> a.length == 1 && uhr(a[0]) || a.length == 2 && datum(a[0], true) && uhr(a[1]);
@@ -215,6 +220,8 @@ public final class Regiebuch {
                 case "uhr" -> a.length == 2 && uhr(a[1]) || a.length == 3 && datum(a[1], false) && uhr(a[2]);
                 case "pegel" -> a.length == 2 && zahl(a[1]) || a.length == 3 && (a[1].equals(">") || a[1].equals("<")) && zahl(a[2]);
                 case "landunter", "fahrt", "klick", "szene" -> a.length == 1;      // szene seit X3b: das Szenario ist offen
+                // seit HalligHooge K4: bis der Pferdebus am Halt steht oder an einem Ort ist (60 m)
+                case "kutsche" -> a.length >= 4 && zahl(a[1]) && (a[2].equals("an") || a[2].equals("bei") && a.length == 5 && zahl(a[3]) && zahl(a[4]));
                 default -> false;
             };
             default -> false;

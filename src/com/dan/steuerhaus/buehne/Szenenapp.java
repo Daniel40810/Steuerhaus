@@ -111,11 +111,12 @@ public final class Szenenapp {
     /** Die Aufrufoptionen. */
     record Optionen(String szenario, double sekunden, boolean messblick, double[] schnitt, String thema, String arbeitsbereich,
                     File einstellungen, Map<String, String> erwarte, boolean vorschau, String szenen, String regie, boolean atlas, Boolean startseite,
-                    String kapitel, boolean wege, String rundgang, String vergleich, String regler, boolean jahr, boolean kalender, boolean landunter, boolean watt) {
+                    String kapitel, boolean wege, String rundgang, String vergleich, String regler, boolean jahr, boolean kalender, boolean landunter, boolean watt,
+                    boolean kutschen) {
         static Optionen lies(String[] a) {
             String sz = null, th = null, ab = null, szn = null, rg = null, kp = null, rd = null, vg = null, rl = null;
             double sek = 0;
-            boolean mb = false, vs = false, at = false, wg = false, jr = false, kl = false, lu = false, wt = false;
+            boolean mb = false, vs = false, at = false, wg = false, jr = false, kl = false, lu = false, wt = false, ku = false;
             Boolean ss = null;
             double[] sn = null;
             File ei = null;
@@ -141,6 +142,8 @@ public final class Szenenapp {
                     // seit X3: die Wege der Rundgänge rechnen; ein Rundgang nach dem ersten Bild (mit --sekunden: Probe)
                     case "--wege" -> wg = true;
                     case "--rundgang" -> rd = a[++i];
+                    // seit K3 (Werkbuch HalligHooge 181): die Strecken der Pferdebusse rechnen (kutschen.* im Manifest)
+                    case "--kutschen" -> ku = true;
                     // seit Y1: einen gerechneten Vergleich nach dem ersten Bild zeigen (mit --sekunden: Probe des Spielers)
                     case "--vergleich" -> vg = a[++i];
                     // seit Y2: die Regler nach dem ersten Bild, etwa "wind=2;drehung=30;aufschlag=1;meer=0.5"
@@ -162,7 +165,7 @@ public final class Szenenapp {
                     default -> { }
                 }
             }
-            return new Optionen(sz, sek, mb, sn, th, ab, ei, er, vs, szn, rg, at, ss, kp, wg, rd, vg, rl, jr, kl, lu, wt);
+            return new Optionen(sz, sek, mb, sn, th, ab, ei, er, vs, szn, rg, at, ss, kp, wg, rd, vg, rl, jr, kl, lu, wt, ku);
         }
     }
 
@@ -191,6 +194,10 @@ public final class Szenenapp {
         }
         if (o.wege()) {
             System.exit(com.dan.steuerhaus.rundgang.RundgangBau.erzeugen(m, szenen) > 0 ? 0 : 1);
+            return;
+        }
+        if (o.kutschen()) {                                                 // seit K3
+            System.exit(com.dan.steuerhaus.rundgang.KutschenBau.erzeugen(m, szenen) > 0 ? 0 : 1);
             return;
         }
         new Szenenapp(m, szenen, e, o).laufen();
@@ -1821,7 +1828,10 @@ public final class Szenenapp {
         Buehne.Zustand z = b.zustand();
         var bl = z.blick;
         String blick = s.schluessel + ";" + z.jetzt + ";" + String.format(Locale.ROOT, "%.3f %.3f %.3f %.4f %.4f %.4f", bl.ost, bl.nord, bl.hoehe, bl.richtung, bl.neigung, bl.bildwinkel);
-        starteAusgabe(new ArrayList<>(List.of("--standbild", "--groesse", "4k", "--blick", blick)), "Standbild 4K");
+        List<String> sa = new ArrayList<>(List.of("--standbild", "--groesse", "4k", "--blick", blick));
+        String ge = buehne != null ? buehne.kutschenStellen() : null;               // seit K4: die Pferdebusse, wie sie gerade fahren
+        if (ge != null) sa.addAll(List.of("--gespanne", ge));
+        starteAusgabe(sa, "Standbild 4K");
     }
 
     /**
@@ -1933,8 +1943,11 @@ public final class Szenenapp {
         String blick = s.schluessel + ";" + z.jetzt + ";" + String.format(Locale.ROOT, "%.3f %.3f %.3f %.4f %.4f %.4f", bl.ost, bl.nord, bl.hoehe, bl.richtung, bl.neigung, bl.bildwinkel);
         String stempel = java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
         File ziel = new File(manifest.fotos(), "Postkarte_" + stempel + "_" + f.schluessel + ".png");
-        starteAusgabe(new ArrayList<>(List.of("--postkarte", f.schluessel, "--vorlage", v.name(), "--zeilen", titel.getText().replace("|", "/") + "|" + zeile.getText().replace("|", "/"),
-                "--blick", blick, "--ziel", ziel.getPath())), "Postkarte", () -> {
+        List<String> pa = new ArrayList<>(List.of("--postkarte", f.schluessel, "--vorlage", v.name(), "--zeilen", titel.getText().replace("|", "/") + "|" + zeile.getText().replace("|", "/"),
+                "--blick", blick, "--ziel", ziel.getPath()));
+        String ge = buehne != null ? buehne.kutschenStellen() : null;               // seit K4 (F303 A): die Pferdebusse, wie sie gerade fahren
+        if (ge != null) pa.addAll(List.of("--gespanne", ge));
+        starteAusgabe(pa, "Postkarte", () -> {
             try {
                 java.awt.Desktop.getDesktop().open(ziel);
             } catch (Exception x) {

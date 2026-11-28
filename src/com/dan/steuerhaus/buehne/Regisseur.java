@@ -525,6 +525,24 @@ public final class Regisseur implements Kamera, Regie.Ctx {
                 kapitelbild.zeige(kapitelName, arg, z.text(), Math.max(1, nr), Math.max(1, von));
             }
             case "sonde" -> app.sonde(arg, kapitelbild::sonde);
+            // seit HalligHooge K4 (Werkbuch 183): die Uhr an die Abfahrt eines Pferdebusses nach dem Plan (s davor)
+            case "kutsche" -> {
+                String[] t = arg.strip().split("\\s+");
+                int nr = Integer.parseInt(t[0]);
+                double vor = 20;
+                int ende = t.length;
+                if (t.length >= 5 && t[t.length - 2].equals("vor")) {
+                    vor = Double.parseDouble(t[t.length - 1].replace(',', '.'));
+                    ende = t.length - 2;
+                }
+                String halt = String.join(" ", java.util.Arrays.copyOfRange(t, 2, ende));
+                double ts = b.kutscheAb(nr, halt);
+                if (Double.isNaN(ts) || b.uhr() == null) meldung = "Zeile " + z.nr() + ": Pferdebus " + nr + " hält heute nicht an „" + halt + "“";
+                else {
+                    Instant ziel = b.uhr().bei(ts - vor);
+                    schnitt(() -> zeitZiel = ziel);
+                }
+            }
             case "warte" -> {
                 if (arg.strip().equals("klick")) {
                     weiterKlick = false;
@@ -548,6 +566,10 @@ public final class Regisseur implements Kamera, Regie.Ctx {
             case "fahrt" -> fahrt == null && nachSchnitt.isEmpty();
             // seit X3b: das Szenario ist offen und der Sprung in der Zeit getan (danach setzt es keine eigene Ansicht mehr)
             case "szene" -> !b.wechselt() && b.uhr() != null && zeitZiel == null && Double.isNaN(rafferZiel) && nachSchnitt.isEmpty();
+            // seit HalligHooge K4: der Pferdebus steht am Halt („an“) oder ist dem Ort auf 60 m nahe („bei“)
+            case "kutsche" -> zeitZiel == null && nachSchnitt.isEmpty() && !b.wechselt() && (t[2].equals("an")
+                    ? b.kutscheSteht(Integer.parseInt(t[1]), String.join(" ", java.util.Arrays.copyOfRange(t, 3, t.length)))
+                    : b.kutscheAbstand(Integer.parseInt(t[1]), Double.parseDouble(t[3]), Double.parseDouble(t[4])) <= KUTSCHE_BEI);
             case "klick" -> {
                 boolean geklickt = weiterKlick;
                 if (geklickt) {
@@ -559,6 +581,9 @@ public final class Regisseur implements Kamera, Regie.Ctx {
             default -> true;
         };
     }
+
+    /** Seit HalligHooge K4: so nah (m) ist ein Pferdebus „bei“ einem Ort [G]. */
+    public static final double KUTSCHE_BEI = 60;
 
     /** Ein Schnitt: im Kino mit Überblendung, sonst sofort. */
     private void schnitt(Runnable r) {

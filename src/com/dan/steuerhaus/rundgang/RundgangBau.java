@@ -79,7 +79,7 @@ public final class RundgangBau {
                     System.out.println("  FEHLT  " + q.getName() + ": " + g.fehler);
                     continue;
                 }
-                String text = regiebuch(g, orte, netz);
+                String text = g.werte.containsKey("kutsche") ? regiebuchKutsche(g, orte) : regiebuch(g, orte, netz);   // seit K4
                 File w = Rundgang.wegDatei(q);
                 Files.writeString(w.toPath(), text, StandardCharsets.UTF_8);
                 Regiebuch rb = Regiebuch.lies(text, w.toString());
@@ -101,6 +101,76 @@ public final class RundgangBau {
         for (Orte.Ort o : orte) if (o.name().equalsIgnoreCase(h.ort())) return h.an(o.ost(), o.nord());
         for (Orte.Ort o : orte) if (o.name().toLowerCase(Locale.GERMAN).startsWith(h.ort().toLowerCase(Locale.GERMAN))) return h.an(o.ost(), o.nord());
         throw new IllegalArgumentException("Ort „" + h.ort() + "“ steht nicht in den Ortsnamen");
+    }
+
+    /**
+     * Seit HalligHooge K4 (Werkbuch 183, F300 A, F301 A): das Regiebuch eines Rundgangs auf dem Bock eines Pferdebusses. Die
+     * Kamera ist der Kutschblick ({@code ansicht bock}); die Zeiten kommen aus dem Plan der Kutschen in der App:
+     * <ul>
+     * <li>Abschnitt 1: Szenario, Zeit, {@code ansicht}, {@code kutsche <Nr> ab <Halt 1> vor <vor>} (das Gespann wartet), die
+     * Tafel, {@code warte klick}.</li>
+     * <li>Abschnitt k: {@code kutsche <Nr> ab <Halt davor> vor 20} (ein Sprung über die Wartezeit am Halt, das Gespann steht
+     * vorher und nachher am selben Ort), {@code raffer} unterwegs; für jeden Halt mit {@code vorbei} {@code warte kutsche … bei}
+     * und eine Zwischentafel; {@code warte kutsche … an <Halt>}, Raffer 1, die Tafel, {@code warte klick}.</li>
+     * </ul>
+     * „Zurück“ springt an den Anfang des Abschnitts, also wieder an die Abfahrt davor.
+     */
+    public static String regiebuchKutsche(Rundgang g, List<Orte.Ort> orte) {
+        int nr = (int) g.zahl("kutsche", 1);
+        double raffer = g.zahl("raffer", 4), vor0 = g.zahl("vor", 240);
+        StringBuilder kopf = new StringBuilder(), z = new StringBuilder();
+        kopf.append("# Rundgang auf dem Bock (K4, Werkbuch HalligHooge 183): erzeugt von com.dan.steuerhaus.rundgang.RundgangBau (--wege) aus ")
+                .append(g.quelle == null ? "?" : g.quelle.getName()).append(" am ").append(Instant.now().truncatedTo(ChronoUnit.SECONDS))
+                .append(". Nicht von Hand ändern: die Quelle ändern und --wege neu rechnen.\n");
+        kopf.append("# Die Zeiten der Abschnitte kommen in der App aus dem Plan der Kutschen (kutsche, warte kutsche); Pferdebus ").append(nr)
+                .append(", unterwegs ").append(f(raffer, 1)).append("-fach.\n");
+        kopf.append("Regiebuch: ").append(g.name).append('\n');
+        kopf.append("Beschreibung: ").append(g.beschreibung).append('\n');
+        List<Rundgang.Halt> h = g.halte;
+        double t = 0;
+        Rundgang.Halt h0 = h.get(0);
+        zeile(z, t, "weiter", "");
+        zeile(z, t, "szenario " + g.text("szenario", "ruhig"), "");
+        String zeit = g.text("zeit", "");
+        if (!zeit.isEmpty()) zeile(z, t, "zeit " + zeit, "");
+        zeile(z, t, "raffer 1", "");
+        zeile(z, t, "einblendung " + g.text("einblendung", "uhr,minikarte"), "");
+        zeile(z, t, "warte szene", "");
+        zeile(z, t, "ansicht " + g.text("ansicht", "bock"), "");
+        zeile(z, t, "kutsche " + nr + " ab " + h0.ort() + " vor " + f(vor0, 0), "");
+        zeile(z, t, "tafel " + h0.titel(), h0.text());
+        t += 2;
+        zeile(z, t, "warte klick", "");
+        String abHalt = h0.ort();
+        int halte = 1;
+        for (int k = 1; k < h.size(); k++) {
+            Rundgang.Halt hk = h.get(k);
+            if (hk.vorbei()) continue;
+            // der Abschnitt: Abfahrt vom Halt davor, die Orte unterwegs, Ankunft
+            t += 0.5;
+            zeile(z, t, "kutsche " + nr + " ab " + abHalt + " vor 20", "");
+            zeile(z, t, "raffer " + f(raffer, 1), "");
+            int von = k - 1;
+            while (von > 0 && h.get(von).vorbei()) von--;
+            for (int j = von + 1; j < k; j++) {
+                Rundgang.Halt hv = verorte(h.get(j), orte);
+                t += 0.5;
+                zeile(z, t, String.format(Locale.ROOT, "warte kutsche %d bei %.0f %.0f", nr, hv.ost(), hv.nord()), "");
+                zeile(z, t, "unterwegs " + hv.titel(), hv.text());
+            }
+            t += 0.5;
+            zeile(z, t, "warte kutsche " + nr + " an " + hk.ort(), "");
+            zeile(z, t, "raffer 1", "");
+            zeile(z, t, "tafel " + hk.titel(), hk.text());
+            t += 2;
+            zeile(z, t, "warte klick", "");
+            abHalt = hk.ort();
+            halte++;
+        }
+        zeile(z, t, "einblendung aus", "");
+        kopf.append("# ").append(halte).append(" Halte, ").append(h.size() - halte).append(" Orte unterwegs\n");
+        kopf.append("Länge: ").append(Regiebuch.zeit(t + 1)).append('\n');
+        return kopf + z.toString();
     }
 
     /** Das Regiebuch eines Rundgangs als Text (auch für die Prüfung, ohne Daten). */
