@@ -61,8 +61,8 @@ public final class RundgangBau {
         if (osmDatei.isFile()) {
             Osm osm = Osm.lies(Integer.parseInt(m.text("rundgang.utm", "32").strip()), osmDatei.toPath());
             netz = Wegenetz.aus(osm, r, gebiet);
-            System.out.printf(Locale.GERMAN, "Wege: Netz aus %s: %d Wege, %d Knoten; Gelände %s (%.1f s)%n", osmDatei, netz.wege, netz.knoten,
-                    netz.mitGelaende() ? "da" : "FEHLT", (System.nanoTime() - n0) / 1e9);
+            System.out.printf(Locale.GERMAN, "Wege: Netz aus %s: %d Wege, %d Knoten; Gelände %s; Brücken %d (%.1f s)%n", osmDatei, netz.wege, netz.knoten,
+                    netz.mitGelaende() ? "da" : "FEHLT", netz.brueckenZahl(), (System.nanoTime() - n0) / 1e9);
         } else {
             netz = Wegenetz.aus(new Osm(), r, gebiet);
             System.out.println("Wege: FEHLT  OSM " + osmDatei + " – alle Strecken gerade");

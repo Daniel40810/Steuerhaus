@@ -472,6 +472,9 @@ public final class Regisseur implements Kamera, Regie.Ctx {
                 else schnitt(() -> {
                     fahrt = f;
                     fahrtT = f.anfang();
+                    // seit K5d (Werkbuch HalligHooge 187): eine Fahrt führt das Auge; ein Blick an Bord oder vom Bock (etwa die
+                    // gemerkte Ansicht „bock“ vom letzten Start) läge sonst darüber und hielte das Auge fest
+                    if (b.bordKamera() != null) b.bordKamera(null);
                 });
             }
             case "zeit" -> {

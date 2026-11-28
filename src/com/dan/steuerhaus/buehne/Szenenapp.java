@@ -1104,9 +1104,8 @@ public final class Szenenapp {
         b.seegangFlaeche(bedienung.seegang.an() && st.erlaubt(com.dan.steuerhaus.analyse.Qualitaet.Teil.SEEGANG));
         b.gestalt(bedienung.gestalt.an() && st.erlaubt(com.dan.steuerhaus.analyse.Qualitaet.Teil.GESTALT));
         b.kimmung.an = st.erlaubt(com.dan.steuerhaus.analyse.Qualitaet.Teil.KIMMUNG);
-        // seit S9b-4 (Seegang Werkbuch 107, SF173 A): in Mittel und Niedrig spiegelt nur der Himmel
-        com.dan.render.water.Wasserbild wb = b.wasserbild();
-        if (wb != null) wb.spiegeln = st.erlaubt(com.dan.steuerhaus.analyse.Qualitaet.Teil.SPIEGELUNG);
+        // seit S9b-4 (Seegang Werkbuch 107, SF173 A): in Mittel und Niedrig spiegelt nur der Himmel; seit A32 über die Bühne
+        b.spiegeln(st.erlaubt(com.dan.steuerhaus.analyse.Qualitaet.Teil.SPIEGELUNG));
     }
 
     private void qualitaetSetzen(com.dan.steuerhaus.analyse.Qualitaet.Stufe st, boolean auto) {
