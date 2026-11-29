@@ -2,6 +2,7 @@ package com.dan.steuerhaus.buehne;
 
 import com.dan.core.raum.Blick;
 import com.dan.lauf.Buehne;
+import com.dan.lauf.Flotte;
 import com.dan.lauf.Pegelreihe;
 import com.dan.render.overlay.Einblendung;
 import com.dan.render.overlay.Kachel;
@@ -111,6 +112,9 @@ public final class Einblendungen {
     private Pegelreihe reiheAlt;
     private int reiheLaenge = -1;
     private List<Pegelreihe.Marke> marken = List.of();
+    /** Seit T2 (Werkbuch HalligHooge 190): Schiffe und Tonnen der Minikarte beim letzten Zeichnen; die Maus über der Leinwand. */
+    private volatile List<Flotte.Marke> seeMarken = List.of();
+    private volatile double[] zeiger;
 
     /**
      * Legt die Kacheln an. {@code mass}: Skalierung der Anzeige (1 bei 100 %). {@code meldung[0]} bekommt, woher die
@@ -290,6 +294,29 @@ public final class Einblendungen {
         if (fx < 0 || fy < 0 || fx > 1 || fy > 1) return null;
         return new double[] {karte[0] + fx * (karte[2] - karte[0]), karte[3] - fy * (karte[3] - karte[1])};
     }
+
+    /**
+     * Seit T2 (Werkbuch HalligHooge 190): das Schiff oder die Tonne unter einem Bildpunkt der Leinwand in der Minikarte
+     * (das nächste im Umkreis von 9 Bildpunkten, Schiffe vor Tonnen); null keins.
+     */
+    public Flotte.Marke markeBei(double px, double py) {
+        if (minikarte == null || !minikarte.sichtbar) return null;
+        Flotte.Marke best = null;
+        double bd = Double.POSITIVE_INFINITY;
+        for (Flotte.Marke m : seeMarken) {
+            double[] q = karteBildpunkt(m.ost(), m.nord());
+            if (q == null) return null;
+            double d = Math.hypot(q[0] - px, q[1] - py) - (m.schiff() ? 3 * s : 0);
+            if (d <= 9 * s && d < bd) { bd = d; best = m; }
+        }
+        return best;
+    }
+
+    /** Seit T2: wo die Maus über der Leinwand ist (Bildpunkte der Leinwand; null: nicht darüber), für den Hinweis der Minikarte. */
+    public void zeiger(double[] p) { zeiger = p; }
+
+    /** Seit T2: Schiffe und Tonnen der Minikarte beim letzten Zeichnen (für Prüfungen). */
+    public List<Flotte.Marke> seeMarken() { return seeMarken; }
 
     /** Umgekehrt: der Bildpunkt eines Orts (UTM) in der Minikarte, wie sie zuletzt lag (null: nicht gezeigt). */
     public double[] karteBildpunkt(double ost, double nord) {
@@ -640,7 +667,17 @@ public final class Einblendungen {
             kartenBild = kartenRaster(t);
         }
         double w = karte[2] - karte[0], h = karte[3] - karte[1];
-        String sig = Math.round((bl.ost - karte[0]) / w * kx) + "|" + Math.round((bl.nord - karte[1]) / h * ky) + "|" + Math.round(bl.richtung / 2) + "|" + t;
+        // seit T2: Schiffe und Tonnen (F314 B), neu gezeichnet, wenn eins eine halbe Zelle weiter ist, dreht oder die Maus darauf zeigt
+        Flotte fl = b.flotte();
+        List<Flotte.Marke> mk = fl == null ? List.of() : fl.marken();
+        seeMarken = mk;
+        Flotte.Marke ueber = zeiger == null ? null : markeBei(zeiger[0], zeiger[1]);
+        StringBuilder sm = new StringBuilder();
+        for (Flotte.Marke m : mk)
+            sm.append(Math.round((m.ost() - karte[0]) / w * kx * 2)).append(',').append(Math.round((m.nord() - karte[1]) / h * ky * 2)).append(',')
+                    .append(m.schiff() ? Math.round(m.kurs() / 15) + (bewegt(m) ? "f" : "s") : "").append(';');
+        String sig = Math.round((bl.ost - karte[0]) / w * kx) + "|" + Math.round((bl.nord - karte[1]) / h * ky) + "|" + Math.round(bl.richtung / 2) + "|" + t
+                + "|" + sm + "|" + (ueber == null ? "" : ueber.nummer() + ueber.zustand());
         if (!neuWasser && sig.equals(kegelAlt)) return;
         kegelAlt = sig;
         BufferedImage bild = kartenBild;
@@ -658,6 +695,45 @@ public final class Einblendungen {
                 g.setColor(t.marke);
                 double d = o.ort.art().equals("Warft") || o.ort.art().equals("Kirche") ? 3 * s : 0;
                 if (d > 0) g.fill(new Ellipse2D.Double(x - d / 2, y - d / 2, d, d));
+            }
+            // seit T2: Tonnen (Raute in ihrer Farbe), dann Schiffe (Dreieck in Fahrtrichtung, still ein Kreis; je Schiff eine Farbe)
+            for (Flotte.Marke m : mk) {
+                if (m.schiff()) continue;
+                double x = r + (m.ost() - karte[0]) / w * px(kx), y = r + (karte[3] - m.nord()) / h * px(ky);
+                if (x < r || y < r || x > r + px(kx) || y > r + px(ky)) continue;
+                double d = 3.2 * s;
+                Path2D.Double p = new Path2D.Double();
+                p.moveTo(x, y - d); p.lineTo(x + d, y); p.lineTo(x, y + d); p.lineTo(x - d, y); p.closePath();
+                g.setColor(tonnenFarbe(m.farbe()));
+                g.fill(p);
+                g.setColor(new Color(0x1A1A1A));
+                g.setStroke(new BasicStroke((float) (0.8 * s)));
+                g.draw(p);
+            }
+            for (Flotte.Marke m : mk) {
+                if (!m.schiff()) continue;
+                double x = r + (m.ost() - karte[0]) / w * px(kx), y = r + (karte[3] - m.nord()) / h * px(ky);
+                if (x < r || y < r || x > r + px(kx) || y > r + px(ky)) continue;
+                java.awt.Shape form;
+                if (bewegt(m)) {
+                    double a = Math.toRadians(m.kurs()), lang = 6.5 * s, breit = 4 * s;
+                    double fx = Math.sin(a), fy = -Math.cos(a), qx = -fy, qy = fx;
+                    Path2D.Double p = new Path2D.Double();
+                    p.moveTo(x + fx * lang, y + fy * lang);
+                    p.lineTo(x - fx * lang * 0.7 + qx * breit, y - fy * lang * 0.7 + qy * breit);
+                    p.lineTo(x - fx * lang * 0.35, y - fy * lang * 0.35);
+                    p.lineTo(x - fx * lang * 0.7 - qx * breit, y - fy * lang * 0.7 - qy * breit);
+                    p.closePath();
+                    form = p;
+                } else form = new Ellipse2D.Double(x - 3.6 * s, y - 3.6 * s, 7.2 * s, 7.2 * s);
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke((float) (2.2 * s), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(form);
+                g.setColor(schiffFarbe(m.art()));
+                g.fill(form);
+                g.setColor(new Color(0x1A1A1A));
+                g.setStroke(new BasicStroke((float) (0.8 * s)));
+                g.draw(form);
             }
             // Auge und Blickkegel
             double ex = r + (bl.ost - karte[0]) / w * px(kx), ey = r + (karte[3] - bl.nord) / h * px(ky);
@@ -679,7 +755,49 @@ public final class Einblendungen {
             g.setColor(t == Thema.NAUTIK ? t.primaer : t.linie);
             g.setStroke(new BasicStroke((float) (t == Thema.NAUTIK ? 2.5 * s : 1.2 * s)));
             g.draw(new RoundRectangle2D.Double(s, s, minikarte.breite - 2 * s, minikarte.hoehe - 2 * s, px(10), px(10)));
+            // seit T2: unter der Maus Name und Zustand des Schiffs oder der Tonne
+            if (ueber != null) {
+                double x = r + (ueber.ost() - karte[0]) / w * px(kx), y = r + (karte[3] - ueber.nord()) / h * px(ky);
+                String text = ueber.schiff() ? ueber.name() + (ueber.zustand().isEmpty() ? "" : " – " + ueber.zustand()) : ueber.zustand();
+                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, px(11)));
+                FontMetrics fm = g.getFontMetrics();
+                double tb = fm.stringWidth(text) + px(10), th = fm.getHeight() + px(4);
+                double bx = Math.max(r, Math.min(minikarte.breite - r - tb, x + px(8))), by = y - th - px(6);
+                if (by < r) by = y + px(8);
+                g.setColor(Thema.mitAlpha(t.tief, 235));
+                g.fill(new RoundRectangle2D.Double(bx, by, tb, th, px(6), px(6)));
+                g.setColor(Thema.mitAlpha(t.linie, 200));
+                g.setStroke(new BasicStroke((float) (0.8 * s)));
+                g.draw(new RoundRectangle2D.Double(bx, by, tb, th, px(6), px(6)));
+                g.setColor(Color.WHITE);                                       // das Feld ist in beiden Themen dunkel
+                g.drawString(text, (float) (bx + px(5)), (float) (by + px(2) + fm.getAscent()));
+            }
         });
+    }
+
+    /** Seit T2: fährt das Schiff (Dreieck) oder liegt es (Kreis)? */
+    private static boolean bewegt(Flotte.Marke m) { return Flotte.faehrt(m); }
+
+    /** Seit T2 (F316 A): je Schiff eine Farbe [G]. */
+    static Color schiffFarbe(String art) {
+        return switch (art) {
+            case "faehre", "haukeHaien" -> new Color(0xF07A1A);
+            case "adlerExpress" -> new Color(0xA052D6);
+            case "krabbenkutter" -> new Color(0x2F7FE0);
+            case "baumkurrenkutter" -> new Color(0xD8A21E);
+            default -> new Color(0xE0E0E0);
+        };
+    }
+
+    /** Seit T2 (F314 B): die Farbe der Tonne aus der Szene. */
+    static Color tonnenFarbe(String farbe) {
+        if (farbe == null) return new Color(0xBDBDBD);
+        return switch (farbe) {
+            case "rot" -> new Color(0xD63A2F);
+            case "gruen", "grün" -> new Color(0x2E9D4A);
+            case "gelb" -> new Color(0xF2C230);
+            default -> new Color(0xBDBDBD);
+        };
     }
 
     /** Land, Watt und Wasser je Zelle (Zeilen von Nord nach Süd); zählt dabei den Anteil Wasser. */

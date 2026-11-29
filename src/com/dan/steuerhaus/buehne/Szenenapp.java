@@ -973,6 +973,12 @@ public final class Szenenapp {
         });
         hf.leinwand.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { klick(b, e); }
+
+            @Override public void mouseExited(MouseEvent e) { zeiger(null); }
+        });
+        // seit T2 (Werkbuch HalligHooge 190): die Maus über der Minikarte – Name und Zustand des Schiffs, Hand über einer Marke
+        hf.leinwand.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            @Override public void mouseMoved(MouseEvent e) { zeiger(e); }
         });
     }
 
@@ -1676,6 +1682,7 @@ public final class Szenenapp {
                 if (b.uhr() == null) return;
                 b.zeit((lz.zeit().toEpochMilli() - b.uhr().start.toEpochMilli()) / 1000.0);
                 double[] v = lz.blick();
+                bordVerlassen(b);                                           // seit T2c: auch nach dem Wechsel des Szenarios
                 r.fahre(new Fahrt("Lesezeichen", List.of(new Fahrt.Schluesselbild(0, v[0], v[1], v[2], false, v[3], v[4], v[5]))));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1746,7 +1753,51 @@ public final class Szenenapp {
         }
     }
 
-    /** Klick ins Bild: auf die Minikarte (Sprung über den Ort) oder auf einen Ortsnamen (Flug, F197 A). */
+    /** Seit T2: die Maus über der Leinwand (null: hinaus) an die Einblendungen; über einem Schiff oder einer Tonne eine Hand. */
+    private void zeiger(MouseEvent e) {
+        Einblendungen eb = ein;
+        if (eb == null) return;
+        if (e == null) {
+            eb.zeiger(null);
+            hf.leinwand.setCursor(java.awt.Cursor.getDefaultCursor());
+            return;
+        }
+        double s = hf.leinwand.getGraphicsConfiguration().getDefaultTransform().getScaleX();
+        double px = e.getX() * s, py = e.getY() * s;
+        eb.zeiger(new double[] {px, py});
+        boolean ueber = !kinoAktiv && eb.markeBei(px, py) != null;
+        hf.leinwand.setCursor(ueber ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR) : java.awt.Cursor.getDefaultCursor());
+    }
+
+    /**
+     * Seit T2 (Werkbuch HalligHooge 190, F315 A): Flug neben ein Schiff (150 m, 30 m über dem Wasser) oder eine Tonne (60 m,
+     * 10 m), aus der Richtung des Auges, Blick darauf; danach bleibt der Blick stehen.
+     */
+    public static double[] nebenMarke(com.dan.lauf.Flotte.Marke m, double augeOst, double augeNord, double richtungJetzt, double wasser, double bildwinkel) {
+        double abst = m.schiff() ? 150 : 60, hoch = m.schiff() ? 30 : 10;
+        double dx = m.ost() - augeOst, dy = m.nord() - augeNord, d = Math.hypot(dx, dy);
+        double richtung = d < 1 ? richtungJetzt : (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360, a = Math.toRadians(richtung);
+        double w = Double.isNaN(wasser) ? 0 : wasser;
+        return new double[] {m.ost() - Math.sin(a) * abst, m.nord() - Math.cos(a) * abst, w + hoch, richtung, -Math.toDegrees(Math.atan2(hoch - 3, abst)), bildwinkel};
+    }
+
+    /**
+     * Seit T2c (Werkbuch HalligHooge 191): Ein Flug, ein Sprung über die Minikarte oder ein Lesezeichen verlässt den Blick an
+     * Bord oder vom Bock. Die Kamera dort setzt das Auge sonst jedes Bild zurück an den Bock: die Fahrt lief (Balken), das
+     * Bild blieb. Die Ansicht an Bord gilt dann nicht mehr als gewählt und wird nicht als letzte Ansicht gemerkt.
+     */
+    private void bordVerlassen(Buehne b) {
+        Ansicht a = ansichtJetzt;
+        boolean anBord = a != null && (a.bord != null || a.kutsche != null);
+        if (b.bordKamera() == null && !anBord) return;
+        b.bordKamera(null);
+        if (anBord) {
+            ansichtJetzt = null;
+            SwingUtilities.invokeLater(katalog::keineAnsicht);
+        }
+    }
+
+    /** Klick ins Bild: auf ein Schiff oder eine Tonne der Minikarte (seit T2: Flug daneben), auf die Minikarte (Sprung über den Ort) oder auf einen Ortsnamen (Flug, F197 A). */
     private void karteOderOrt(Buehne b, MouseEvent e) {
         Einblendungen eb = ein;
         Regisseur r = regisseur;
@@ -1755,9 +1806,17 @@ public final class Szenenapp {
         double px = e.getX() * s, py = e.getY() * s;
         var jetzt = b.zustand().blick;
         if (jetzt == null) return;
+        com.dan.lauf.Flotte.Marke mk = eb.markeBei(px, py);
+        if (mk != null) {
+            bordVerlassen(b);
+            r.fliege(nebenMarke(mk, jetzt.ost, jetzt.nord, jetzt.richtung, b.spiegel(mk.ost(), mk.nord()), jetzt.bildwinkel), 3);
+            hf.hinweis("Flug zu " + (mk.schiff() ? mk.name() + (mk.zustand().isEmpty() ? "" : " (" + mk.zustand() + ")") : mk.zustand()), Hinweis.Art.INFO);
+            return;
+        }
         double[] o = eb.karteOrt(px, py);
         if (o != null) {
             double boden = b.gelaendeHoehe(o[0], o[1]);
+            bordVerlassen(b);
             double h = 250, neig = -35, abst = (h - (Double.isNaN(boden) ? 0 : boden)) / Math.tan(Math.toRadians(-neig)), a = Math.toRadians(jetzt.richtung);
             r.fahre(new Fahrt("Minikarte", List.of(new Fahrt.Schluesselbild(0, o[0] - Math.sin(a) * abst, o[1] - Math.cos(a) * abst, h, false, jetzt.richtung, neig, jetzt.bildwinkel))));
             return;
@@ -1768,6 +1827,7 @@ public final class Szenenapp {
             double dx = p[0] - jetzt.ost, dy = p[1] - jetzt.nord, d = Math.hypot(dx, dy);
             double richtung = d < 1 ? jetzt.richtung : (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360, a = Math.toRadians(richtung);
             double abst = 350, hoch = 87;
+            bordVerlassen(b);
             r.fliege(new double[] {p[0] - Math.sin(a) * abst, p[1] - Math.cos(a) * abst, p[2] + hoch, richtung, -Math.toDegrees(Math.atan2(hoch, abst)), jetzt.bildwinkel}, 3);
             hf.hinweis("Flug nach " + ort[1], Hinweis.Art.INFO);
         }
@@ -3159,7 +3219,7 @@ public final class Szenenapp {
         Szenario s = szenarioJetzt;
         Ansicht a = ansichtJetzt;
         if (s != null) einstellungen.setze("szenario", s.schluessel);
-        if (a != null) einstellungen.setze("ansicht", a.schluessel);
+        einstellungen.setze("ansicht", a != null ? a.schluessel : "");      // seit T2c: keine gewählte Ansicht auch merken
         einstellungen.setze("zeitraffer", bedienung.wert());
         boolean ok = einstellungen.speichern();
         System.out.println("Steuerhaus: Einstellungen " + (ok ? "gespeichert in " : "NICHT gespeichert: ") + einstellungen.datei);

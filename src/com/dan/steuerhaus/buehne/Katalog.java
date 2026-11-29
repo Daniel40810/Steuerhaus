@@ -69,6 +69,12 @@ public final class Katalog {
         if (a != null) ansichtGewaehlt = markiere(ansichtGewaehlt, kacheln.get(a));
     }
 
+    /** Seit T2c: keine Ansicht mehr markiert (das Auge hat den Blick an Bord oder vom Bock verlassen). */
+    public void keineAnsicht() {
+        if (ansichtGewaehlt != null) ansichtGewaehlt.gewaehlt(false);
+        ansichtGewaehlt = null;
+    }
+
     private static Kachel markiere(Kachel alt, Kachel neu) {
         if (alt != null) alt.gewaehlt(false);
         if (neu != null) neu.gewaehlt(true);

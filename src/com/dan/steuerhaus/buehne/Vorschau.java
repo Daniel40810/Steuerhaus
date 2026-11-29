@@ -29,6 +29,9 @@ import java.util.Map;
  * Seit Seegang S7d2 (Seegang Werkbuch 90): Für die Ansichten in {@code vorschau.schwimmer} (Manifest) laufen die Schwimmer
  * des Szenarios vor dem Bild {@link #SCHWIMMER_BILDER} Bilder lang (so liegen sie am Platz, und eine Fähre in Fahrt zieht
  * schon Kielwasser); Ansichten an Bord ({@code ansicht.<n>.bord}) bekommen das Bild der Bordkamera.
+ * <p>
+ * Seit T2 (Werkbuch HalligHooge 190): in den Ansichten aus {@code vorschau.anker} bleiben die Fischer vor Anker
+ * ({@code Flotte.nurAnker}), damit ihr Ankerplatz bei Tag ein Bild bekommt.
  */
 public final class Vorschau {
     public static final int BREITE = 480, HOEHE = 270;
@@ -40,7 +43,13 @@ public final class Vorschau {
     public static File ordner(Szenen szenen) { return new File(szenen.datei.getAbsoluteFile().getParentFile(), "vorschau"); }
 
     /** Legt alle Bilder an; gibt die Zahl der Bilder zurück. Fehler einzelner Bilder werden gemeldet, nicht geworfen. */
-    public static int erzeugen(Manifest m, Szenen szenen) throws Exception {
+    public static int erzeugen(Manifest m, Szenen szenen) throws Exception { return erzeugen(m, szenen, null); }
+
+    /**
+     * Seit T2 (Werkbuch HalligHooge 190): nur die genannten Bilder (Dateinamen ohne .png, etwa {@code ansicht_trawler};
+     * null: alle).
+     */
+    public static int erzeugen(Manifest m, Szenen szenen, java.util.Set<String> nur) throws Exception {
         File ordner = ordner(szenen);
         if (!ordner.isDirectory() && !ordner.mkdirs()) throw new IllegalStateException("Vorschau: Ordner nicht anlegbar: " + ordner);
         long n0 = System.nanoTime();
@@ -63,6 +72,12 @@ public final class Vorschau {
             Instant t = v.length > 1 ? Instant.parse(v[1]) : null;
             auftraege.computeIfAbsent(s.schluessel, k -> new java.util.ArrayList<>()).add(new Auftrag("ansicht_" + a.schluessel, a, t));
         }
+        if (nur != null) {                                                  // seit T2: nur die genannten
+            for (List<Object> l : auftraege.values()) l.removeIf(o -> !nur.contains(((Auftrag) o).datei()));
+            auftraege.values().removeIf(List::isEmpty);
+        }
+        // seit T2 (Werkbuch HalligHooge 190): in diesen Ansichten bleiben die Fischer vor Anker (sonst sind sie bei Tag draußen)
+        java.util.Set<String> mitAnker = new java.util.HashSet<>(java.util.Arrays.asList(m.text("vorschau.anker", "").split("[,\\s]+")));
         java.util.Set<String> mitSchwimmern = new java.util.HashSet<>(java.util.Arrays.asList(m.text("vorschau.schwimmer", "").split("[,\\s]+")));
         File gebiet = szenen.gebiet();
         double[] po = szenen.zahlen("pegel.ort");
@@ -79,7 +94,13 @@ public final class Vorschau {
                         Blick bl = new Blick();
                         a.ansicht().setze(bl, b.gelaende, b.utm(), b.uhr().bei(t));
                         bl.groesse(BREITE, HOEHE);
-                        if (mitSchwimmern.contains(a.ansicht().schluessel) || a.ansicht().bord != null) bl = schwimmer(b, a.ansicht(), bl, t);
+                        boolean anker = mitAnker.contains(a.ansicht().schluessel);
+                        if (anker) com.dan.lauf.Flotte.nurAnker = true;
+                        try {
+                            if (mitSchwimmern.contains(a.ansicht().schluessel) || a.ansicht().bord != null) bl = schwimmer(b, a.ansicht(), bl, t);
+                        } finally {
+                            if (anker) com.dan.lauf.Flotte.nurAnker = false;
+                        }
                         if (a.ansicht().kutsche != null) bl = kutsche(b, a.ansicht(), bl, t);   // seit K3: vom Bock
                         float[] p = b.standbild(bl, t);
                         BufferedImage bild = new BufferedImage(BREITE, HOEHE, BufferedImage.TYPE_INT_RGB);

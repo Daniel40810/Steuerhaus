@@ -83,7 +83,7 @@ Format wie Rezept und Szenendatei (`schluessel = wert`, `#` Kommentar):
 | Regie | Regie › Regiebücher und Fahrten; Esc bricht Kino, Regiebuch oder Fahrt ab |
 | Aufnahme | K Schlüsselbild, Alt+K letztes weg, P abspielen, Strg+S als Fahrt nach `regie.aufnahmen` |
 | Lesezeichen | B setzen (Szenario, Zeit, Blick); Szene › Lesezeichen; Marken in der Zeitleiste anklicken |
-| Klicks mit Karte | Klick auf die Minikarte: die Kamera fliegt dorthin (3 s); Klick auf einen Ortsnamen: Flug zum Ort |
+| Klicks mit Karte | Klick auf die Minikarte: die Kamera fliegt dorthin (3 s); Klick auf einen Ortsnamen: Flug zum Ort; seit T2 Klick auf ein Schiff oder eine Tonne der Minikarte: Flug daneben (Schiff 150 m, 30 m hoch; Tonne 60 m, 10 m), Blick darauf; die Maus darüber zeigt Name und Zustand |
 | Ausgabe | Datei › Video ausgeben … (Strg+E), Datei › Standbild 4K (Strg+F9), Datei › Ausgabe abbrechen |
 | Über, Quellen, Tasten | F1 |
 | Thema | Ansicht › Thema: Labor, Nautik |
@@ -106,7 +106,7 @@ Die Leinwand ist schwergewichtig. Was über ihr erscheinen soll, ist ein eigenes
 | Uhr und Pegel | oben links | Zeit in der Zone, Pegel mit Tendenz (15 min), nächstes Hoch- oder Niedrigwasser, Wind mit Pfeil; im Landunter „Landunter seit …“ |
 | Kompass | oben rechts | Rose (dreht auf der Karte mit dem Blick, ohne Verzug), Kurs und Neigung im Glas |
 | Maßstab | unten links | Balken mit runder Länge aus zwei Strahlen im unteren Drittel, Abstand zum Boden |
-| Minikarte | unten rechts | Land, Watt und Wasser beim Stand jetzt (Raster 256, alle 2 s), Warften, Auge und Blickkegel |
+| Minikarte | unten rechts | Land, Watt und Wasser beim Stand jetzt (Raster 256, alle 2 s), Warften, Auge und Blickkegel; seit T2 Schiffe (Dreieck in Fahrtrichtung, still ein Kreis; Fähre orange, Adler violett, Krabbenkutter blau, Trawler ocker) und Tonnen (Raute in ihrer Farbe) |
 | Ortsnamen | an ihrem Ort | aus OSM; verdeckte blenden aus, nahe groß, ferne klein, überdecken einander nicht |
 | Farblegende | über dem Maßstab | nur mit Messblick: Farbleiter der Strömung, Art und Spanne der Isolinien |
 
