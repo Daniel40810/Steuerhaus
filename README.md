@@ -43,6 +43,12 @@ dort ab. Ansichten mit `gang = 1` beginnen zu Fuß. „Kopfbewegung beim Gehen�
 Manifest: `gang.auge`, `gang.groesse`, `gang.masse`, `gang.kopf`. Die Zeile im Bild nennt Tempo, Untergrund und im Wasser
 Tiefe und Strom. Ein Wechsel des Szenarios lässt dich stehen, wo du bist.
 
+Seit FG3 (Werkbuch HalligHooge 196/197; F331–F338): Im Watt geht es nach dem Boden (um Hooge Sandwatt), Lahnungen
+sperren, Steinbuhnen und Deckwerk sind langsam übersteigbar, Pferdebusse sind ein Hindernis. Der Wind bremst von vorn und
+schiebt von hinten (`gang.wind`), ab 20 m/s am Kopf geht die Person gebückt; die Zeile nennt den Wind am Kopf und im
+trockenen Watt „hier trocken bis 14:10“, 30 min vorher kommt ein Hinweis. Zu hören sind die Tritte nach dem Boden, das
+Waten und das Rad (`gang.ton`; `ton.Ereignisklang`). Neue Ansicht „Zu Fuß am Watt vor der Westspitze“.
+
 Seit FG2 (Werkbuch HalligHooge 194/195; F324–F330): Zu Fuß heißt ein Klick in die Minikarte oder auf einen Ortsnamen
 „dorthin gehen“ (Umschalt+Klick setzt ab wie in FG1), ein Doppelklick ins Bild geht an den Punkt unter der Maus; der Weg
 steht in der Minikarte, die Zeile im Bild nennt Rest und Zeit. Taste R: Fahrrad oder zu Fuß. Taste F: mitfahren – auf

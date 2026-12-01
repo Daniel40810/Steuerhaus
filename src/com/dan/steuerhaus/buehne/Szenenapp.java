@@ -1063,7 +1063,8 @@ public final class Szenenapp {
         String gt = gb == null ? "" : gb.text();
         String mt = gangTakt(b, gb);                                        // seit FG2: mitfahren, Tafel des Orts
         hf.einblendung(ag != null ? ag : b.wechselt() ? "Das Szenario wird geöffnet …" : z.text(zone, pegel) + (z.live && !regler.neutral() ? " · Labor: " + regler.text() : "")
-                + (wk.isEmpty() ? "" : " · " + wk) + (gt.isEmpty() ? "" : (b.gangRad() ? " · Mit dem Rad: " : " · Zu Fuß: ") + gt) + mt);
+                // seit FG3: zu Fuß ohne die Wetterzeile (sie steht im Paneel rechts); mit Wind, Tide und Rest des Wegs passte die Zeile sonst nicht
+                + (wk.isEmpty() || !gt.isEmpty() ? "" : " · " + wk) + (gt.isEmpty() ? "" : (b.gangRad() ? " · Mit dem Rad: " : " · Zu Fuß: ") + gt) + mt);
         String gm = b.gangMeldung();
         if (gm != null) hf.hinweis(gm, Hinweis.Art.INFO);
         wetterPaneel.takt(b);
@@ -1658,6 +1659,10 @@ public final class Szenenapp {
         // seit FG2: das Rad und die Reichweiten zum Mitfahren
         b.gangRadWerte(manifestZahl("gang.rad.tempo", 5.0), manifestZahl("gang.rad.auge", 1.90));
         b.gangReichweiten(manifestZahl("gang.bock.reichweite", 8), manifestZahl("gang.schiff.reichweite", 15));
+        // seit FG3: die Zone für „hier trocken bis 14:10“; Wind und Ton beim Gehen (gang.wind, gang.ton: an oder aus)
+        b.gangZone(zone);
+        b.gangWind(!manifest.text("gang.wind", "an").strip().equalsIgnoreCase("aus"));
+        b.gangTon(!manifest.text("gang.ton", "an").strip().equalsIgnoreCase("aus"));
     }
 
     /** Taste G (F323 A): setzt dich dort ab, wohin du schaust (Punkt in der Bildmitte; ohne Boden im Blick unter dem Auge), oder beendet das Gehen. */

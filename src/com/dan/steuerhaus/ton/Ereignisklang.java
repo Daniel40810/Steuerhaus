@@ -20,6 +20,9 @@ import java.util.Map;
  * <ul>
  * <li><b>Umkreis</b> [G]: Brecher, Überlauf und Bugschlag bis {@link #UMKREIS} m, das Typhon bis {@link #UMKREIS_HORN} m,
  * Maschinen bis {@link #UMKREIS_MASCHINE} m.</li>
+ * <li><b>Zu Fuß</b> (seit HalligHooge FG3, Werkbuch 196, F338 A): die Tritte der Person je Schritt nach dem Boden (zehn
+ * Böden, {@code soundscape.Tritte}) und, wer mit dem Rad fährt, das Rollen der Reifen ({@link #RAD_DB} dB gegen den Wagen
+ * [G]) mit dem Ticken des Freilaufs, wenn nicht getreten wird.</li>
  * <li><b>Stimmen</b> (R22): je Takt höchstens {@link #STIMMEN} neue Ereignisse, die lautesten (Stärke / Abstand) gewinnen.</li>
  * <li>Raum von soundscape: x Ost, y Höhe, z Süd; Ohr mit Gierwinkel von Nord über Ost.</li>
  * </ul>
@@ -29,6 +32,8 @@ public final class Ereignisklang {
     public static final double UMKREIS = 300, UMKREIS_HORN = 3000, UMKREIS_MASCHINE = 500;
     /** Seit HalligHooge K4 (F302 A): Hufschlag und rollende Räder bis so weit (m) [G]. */
     public static final double UMKREIS_HUF = 150;
+    /** Seit HalligHooge FG3: das Rollen eines Fahrrads gegen das eines Wagens (dB) [G]. */
+    public static final double RAD_DB = -12;
     public static final int STIMMEN = 8;
     /** Mischung mit dem Klang [G]: ein Effektivwert von 1 in soundscape sind 104 dB; Brecher in 30 m (rund 90 dB) liegen um 0,2. */
     public static final double MISCHUNG = 1.0;
@@ -40,6 +45,8 @@ public final class Ereignisklang {
     private float[] puffer = new float[0];
     /** Zähler für Prüfungen: Ereignisse gespielt, im Umkreis übergangen (zu viele), außerhalb. */
     public volatile int gespielt, zuViele, weit;
+    /** Seit HalligHooge FG3: gespielte Tritte der Person. */
+    public volatile int tritte;
 
     public Ereignisklang(long saat, int rate) {
         this.rate = rate;
@@ -69,7 +76,39 @@ public final class Ereignisklang {
         waehle(neu, ost, nord, hoehe);
         maschinen(b, ost, nord);
         rollen(b, ost, nord);
+        fahrrad(b);
     }
+
+    private com.dan.soundscape.Roll rad;
+    private static final String[] BOEDEN = Buehne.trittBoeden();
+
+    /** Seit HalligHooge FG3 (F338 A): das Fahrrad der Person ({@code Buehne.gangRadTon}). */
+    private void fahrrad(Buehne b) {
+        double[] r = b.gangRadTon();
+        if (r == null) {
+            if (rad != null) {
+                s.rolls.remove(rad);
+                rad = null;
+            }
+            return;
+        }
+        if (rad == null) {
+            rad = new com.dan.soundscape.Roll("Fahrrad", 0, 0, 0);
+            rad.gainDb = RAD_DB;
+            s.rolls.add(rad);
+        }
+        rad.x = r[0];
+        rad.y = r[2];
+        rad.z = -r[1];
+        rad.speed = r[3];
+        rad.belag = (int) r[4];
+        rad.freilauf = r[5] > 0.5;
+    }
+
+    /** Für Prüfungen: Rollt das Fahrrad, tickt sein Freilauf? */
+    public boolean radRollt() { return rad != null; }
+
+    public boolean radFreilauf() { return rad != null && rad.freilauf; }
 
     private final Map<Integer, com.dan.soundscape.Roll> raeder = new HashMap<>();
 
@@ -158,7 +197,13 @@ public final class Ereignisklang {
             case "Huf Asphalt" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 0);
             case "Huf Pflaster" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 1);
             case "Huf weich" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 2);
-            default -> { return; }
+            default -> {
+                // seit HalligHooge FG3 (F338 A): der Tritt der Person, der Boden steht in der Art
+                int bo = t.art().startsWith(Buehne.TRITT + " ") ? java.util.Arrays.asList(BOEDEN).indexOf(t.art().substring(Buehne.TRITT.length() + 1)) : -1;
+                if (bo < 0) return;
+                s.event(Soundscape.Kind.TRITT, x, y, z, t.staerke(), bo);
+                tritte++;
+            }
         }
         gespielt++;
     }

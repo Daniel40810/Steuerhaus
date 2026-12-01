@@ -307,6 +307,7 @@ public final class SteuerhausCheck {
         teil("6o Zu Fuß (FG1, FG2)");
         zuFuss(m, sz, b);
         zuFuss2(m, b, at);
+        zuFuss3(m);
 
         teil("7 Bilder der Oberfläche");
         if (bilder != null) {
@@ -1864,6 +1865,29 @@ public final class SteuerhausCheck {
     }
 
     /** Seit FG2 (Werkbuch HalligHooge 194): Rad, mitfahren, Tafeln der Orte – Befehle, Tasten, Werte des Manifests und die Regel der Tafel. */
+    /** Seit FG3 (Werkbuch HalligHooge 196): Schalter für Wind und Ton, die Ansicht am Watt, die Tritte im Ereignisklang. */
+    static void zuFuss3(Manifest m) {
+        String wind = m.text("gang.wind", "an").strip().toLowerCase(Locale.ROOT), ton = m.text("gang.ton", "an").strip().toLowerCase(Locale.ROOT);
+        pruefe((wind.equals("an") || wind.equals("aus")) && (ton.equals("an") || ton.equals("aus")), "FG3: Wind und Ton beim Gehen im Manifest (gang.wind, gang.ton)", wind + ", " + ton, "an oder aus");
+        boolean watt = false;
+        for (String k : m.nummern("katalog.ansichten.")) watt |= k.contains("fuss_watt") || m.text(k, "").contains("fuss_watt");
+        pruefe(watt && !m.text("vorschau.ansicht.fuss_watt", "").isBlank(), "FG3: die Ansicht „Zu Fuß am Watt“ steht im Katalog und hat eine Vorschau", (watt ? "im Katalog" : "fehlt im Katalog") + ", Vorschau „" + m.text("vorschau.ansicht.fuss_watt", "") + "“", "beides");
+        String[] a = com.dan.lauf.Buehne.trittBoeden(), c = com.dan.soundscape.Soundscape.TRITT_BODEN;
+        pruefe(java.util.Arrays.equals(a, c), "FG3: die Böden der Tritte in der Bühne und im Ton sind dieselben, in derselben Folge", java.util.Arrays.toString(a), java.util.Arrays.toString(c));
+        var k = new com.dan.steuerhaus.ton.Ereignisklang(1885, 48000);
+        long nr = 1;
+        for (String bo : a) k.spiele(new com.dan.lauf.Buehne.Ton(nr++, com.dan.lauf.Buehne.TRITT + " " + bo, 0, 0, 0, 0.6, 0));
+        int vor = k.tritte;
+        k.spiele(new com.dan.lauf.Buehne.Ton(nr, com.dan.lauf.Buehne.TRITT + " Mond", 0, 0, 0, 0.6, 0));
+        float[] li = new float[48000], re = new float[48000];
+        k.s.earY = 1.7;
+        if (k.passt()) k.rechne(li, re, 0, 48000);
+        double e = 0;
+        for (int i = 0; i < li.length; i++) e += li[i] * li[i] + re[i] * re[i];
+        pruefe(vor == a.length && k.tritte == a.length && k.gespielt == a.length && (!k.passt() || e > 0), "FG3 (F338 A): der Ereignisklang spielt den Tritt auf jedem der zehn Böden, einen unbekannten Boden nicht",
+                vor + " Tritte, danach " + k.tritte + ", Energie in 1 s " + String.format(Locale.GERMAN, "%.4f", e), a.length + ", " + a.length + ", über 0");
+    }
+
     static void zuFuss2(Manifest m, Befehle b, com.dan.steuerhaus.atlas.Atlas at) {
         var rad = b.finde("gang.rad");
         var mit = b.finde("gang.mit");
