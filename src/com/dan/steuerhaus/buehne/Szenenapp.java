@@ -405,6 +405,7 @@ public final class Szenenapp {
             SwingUtilities.invokeLater(() -> hf.fassungen(fassungen(b.geraet)));
             SwingUtilities.invokeLater(() -> start.text("Das Szenario wird geöffnet …"));
             verdrahten(b);
+            gangAnwenden(b);                                                // seit FG1: die Person aus dem Manifest
             b.wetterDerSzene(true);                                         // seit Wetter W4 (WF29 A): jede Szene bringt ihr Wetter
             waehle(b, s0);
             Ansicht a0 = szenen.ansicht(einstellungen.text("ansicht", ""));
@@ -934,6 +935,20 @@ public final class Szenenapp {
         b.neu("regie.speichern", "Regie/Aufnahme", "Aufnahme als Fahrt speichern", "ctrl S", this::aufnahmeSpeichern);
         b.neu("regie.verwerfen", "Regie/Aufnahme", "Aufnahme verwerfen", null, this::aufnahmeVerwerfen);
         b.neu("lesezeichen.setzen", "Szene/Lesezeichen", "Lesezeichen setzen", "B", this::lesezeichenSetzen).hilfe("Merkt Szenario, Zeit und Blick im Projekt.");
+        // seit FG1 (Werkbuch HalligHooge 192, F323 A): zu Fuß
+        b.neu("gang.an", "Szene/Zu Fuß", "Zu Fuß gehen / beenden", "G", this::gangUmschalten).schalter(() -> buehne != null && buehne.gehblick() != null)
+                .hilfe("Setzt dich dort ab, wohin du schaust. W A S D gehen, Umschalt zügig, Maus ziehen oder Pfeiltasten schauen; Klick in die Minikarte oder auf einen Ortsnamen und "
+                        + "Doppelklick ins Bild: von selbst dorthin gehen (Umschalt+Klick setzt ab); G oder Esc beendet.");
+        b.neu("gang.kopf", "Szene/Zu Fuß", "Kopfbewegung beim Gehen", null, this::gangKopfUmschalten).schalter(() -> einstellungen.wahr("gang.kopf", gangKopfVorgabe()))
+                .hilfe("Leichtes Wippen im Takt der Schritte (F319 B); aus: Das Auge bleibt ruhig 1,70 m über dem Boden.");
+        // seit FG2 (Werkbuch HalligHooge 194, F327–F330): Rad, mitfahren, Tafeln der Orte
+        b.neu("gang.rad", "Szene/Zu Fuß", "Fahrrad / zu Fuß", "R", this::gangRadUmschalten).schalter(() -> buehne != null && buehne.gangRad())
+                .hilfe("Mit dem Rad: 5 m/s auf Wegen, bergab schneller, bergauf langsamer; abseits der Wege wird geschoben. Das Auge liegt 1,90 m hoch.");
+        b.neu("gang.mit", "Szene/Zu Fuß", "Mitfahren / absteigen", "F", this::mitfahren)
+                .hilfe("Zu Fuß neben einem Pferdebus, der an einem Halt steht: auf den Bock. Auf dem Anleger neben der Fähre oder dem Adler-Express: an Bord. "
+                        + "Noch einmal F steigt ab – vom Bock nur im Stand, vom Schiff nur am Anleger; Esc setzt vom Schiff auf den Anleger zurück.");
+        b.neu("gang.tafel", "Szene/Zu Fuß", "Tafeln der Orte beim Gehen", null, this::gangTafelUmschalten).schalter(() -> einstellungen.wahr("gang.tafel", gangTafelVorgabe()))
+                .hilfe("Kommst du zu Fuß näher als 60 m an eine Warft, erscheint unten links ihre Tafel – einmal je Besuch, 20 s lang.");
         lesezeichenBefehle();
         b.neu("ueber", "Hilfe", "Über " + manifest.titel() + ", Quellen und Tasten", "F1", () -> hf.ueber());
     }
@@ -1006,6 +1021,10 @@ public final class Szenenapp {
         ansichtJetzt = a;
         b.ansicht(a);
         katalog.zeige(null, a);
+        if (a.gang) {                                                       // seit FG1: zu Fuß ab hier
+            hf.leinwand.requestFocus();
+            gangHinweis();
+        }
     }
 
     private void fotoKnopf() {
@@ -1020,7 +1039,9 @@ public final class Szenenapp {
         protokoll.schreibe("Szenario", s.name);
         schnittWeg(b);
         szenarioJetzt = s;
-        Ansicht a = s.ansicht != null ? szenen.ansicht(s.ansicht) : null;
+        if (b.mitfahrt() != null) b.bordKamera(null);                       // seit FG2: eine Mitfahrt endet mit dem Szenario
+        // seit FG1: Wer zu Fuß ist, bleibt stehen, wo er ist; das neue Szenario kommt um ihn herum (kein Blick der Szene)
+        Ansicht a = s.ansicht != null && b.gehblick() == null ? szenen.ansicht(s.ansicht) : null;
         ansichtJetzt = a;
         b.szenario(s);
         if (a != null) b.ansicht(a);
@@ -1038,8 +1059,13 @@ public final class Szenenapp {
         tonTakt(b, z);
         String ag = ausgabeStand;
         String wk = b.wetterKurz();                                         // seit Wetter W4 (WF32 A): die Wetterzeile
+        com.dan.lauf.Gehblick gb = b.gehblick();                            // seit FG1: zu Fuß – Tempo, Untergrund, Wasser
+        String gt = gb == null ? "" : gb.text();
+        String mt = gangTakt(b, gb);                                        // seit FG2: mitfahren, Tafel des Orts
         hf.einblendung(ag != null ? ag : b.wechselt() ? "Das Szenario wird geöffnet …" : z.text(zone, pegel) + (z.live && !regler.neutral() ? " · Labor: " + regler.text() : "")
-                + (wk.isEmpty() ? "" : " · " + wk));
+                + (wk.isEmpty() ? "" : " · " + wk) + (gt.isEmpty() ? "" : (b.gangRad() ? " · Mit dem Rad: " : " · Zu Fuß: ") + gt) + mt);
+        String gm = b.gangMeldung();
+        if (gm != null) hf.hinweis(gm, Hinweis.Art.INFO);
         wetterPaneel.takt(b);
         Einblendungen eb = ein;
         if (eb != null && !b.wechselt())
@@ -1521,6 +1547,7 @@ public final class Szenenapp {
     void kinoStarten(Regiebuch rb) {
         Regisseur r = regisseur;
         if (r == null) return;
+        gangEnde(buehne, false);                                            // seit FG1
         kinoAktiv = true;
         regieEinblendung = Set.of();
         hf.kinoblick(true);
@@ -1535,6 +1562,7 @@ public final class Szenenapp {
     void kapitelStarten(Regiebuch rb) {
         Regisseur r = regisseur;
         if (r == null) return;
+        gangEnde(buehne, false);                                            // seit FG1
         kapitelAktiv = true;
         regieEinblendung = Set.of();
         hf.kinoblick(true);
@@ -1596,6 +1624,7 @@ public final class Szenenapp {
             return;
         }
         Regisseur r = regisseur;
+        boolean regie = r != null && (r.regie() != null || r.faehrt()) || kapitelAktiv || kinoAktiv;
         if (r != null) r.abbrechen();
         if (kapitelAktiv) {
             kapitelAktiv = false;
@@ -1603,6 +1632,190 @@ public final class Szenenapp {
             einblendungenAnwenden();
         }
         if (!kinoAktiv && hf.imKino()) hf.kinoblick(false);
+        // seit FG1 (F323 A): Esc beendet das Gehen; seit FG2 (F328 A, F329 A): erst die Mitfahrt, vom Schiff auch unterwegs
+        if (!regie && !mitfahrtEnde(buehne, true)) gangEnde(buehne, true);
+    }
+
+    // ------------------------------------------------------------------ seit FG1: zu Fuß (Werkbuch HalligHooge 192)
+
+    /** Neigung des ersten Blicks zu Fuß (Grad) [G]; Bildwinkel, wenn der jetzige außerhalb von 50 bis 80° liegt [G]. */
+    private static final double GANG_NEIGUNG = -3, GANG_BILDWINKEL = 60;
+
+    private boolean gangKopfVorgabe() { return !manifest.text("gang.kopf", "an").strip().equalsIgnoreCase("aus"); }
+
+    private double manifestZahl(String k, double vorgabe) {
+        try {
+            return Double.parseDouble(manifest.text(k, String.valueOf(vorgabe)).strip().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return vorgabe;
+        }
+    }
+
+    /** Die Person aus dem Manifest ({@code gang.auge}, {@code gang.groesse}, {@code gang.masse}) und die Kopfbewegung aus den Einstellungen. */
+    private void gangAnwenden(Buehne b) {
+        b.gangPerson(manifestZahl("gang.auge", 1.70), manifestZahl("gang.groesse", 1.80), manifestZahl("gang.masse", 75));
+        b.gangKopf(einstellungen.wahr("gang.kopf", gangKopfVorgabe()));
+        // seit FG2: das Rad und die Reichweiten zum Mitfahren
+        b.gangRadWerte(manifestZahl("gang.rad.tempo", 5.0), manifestZahl("gang.rad.auge", 1.90));
+        b.gangReichweiten(manifestZahl("gang.bock.reichweite", 8), manifestZahl("gang.schiff.reichweite", 15));
+    }
+
+    /** Taste G (F323 A): setzt dich dort ab, wohin du schaust (Punkt in der Bildmitte; ohne Boden im Blick unter dem Auge), oder beendet das Gehen. */
+    private void gangUmschalten() {
+        Buehne b = buehne;
+        if (b == null || kinoAktiv || kapitelAktiv || b.wechselt()) return;
+        if (mitfahrtEnde(b, false)) return;                                 // seit FG2 (F328 A): G steigt ab
+        if (b.gehblick() != null) {
+            gangEnde(b, true);
+            return;
+        }
+        var jetzt = b.zustand().blick;
+        if (jetzt == null) return;
+        Regisseur r = regisseur;
+        if (r != null) r.abbrechen();
+        double[] p = b.ort(0.5, 0.5);
+        if (p == null) p = new double[] {jetzt.ost, jetzt.nord};
+        bordVerlassen(b);
+        ansichtJetzt = null;
+        katalog.keineAnsicht();
+        if (!b.zuFuss(p[0], p[1], jetzt.richtung, GANG_NEIGUNG, jetzt.bildwinkel < 50 || jetzt.bildwinkel > 80 ? GANG_BILDWINKEL : jetzt.bildwinkel)) {
+            hf.hinweis("Zu Fuß geht hier nicht: " + b.zustand().fehler, Hinweis.Art.FEHLER);
+            return;
+        }
+        hf.leinwand.requestFocus();
+        gangHinweis();
+        protokoll.schreibe("Zu Fuß", String.format(Locale.ROOT, "abgesetzt bei %.0f %.0f", p[0], p[1]));
+    }
+
+    /** Die Tasten zu Fuß als Hinweis; bei hohem Zeitraffer dazu, dass die Zeit schneller läuft, als man geht (Lauf FG1). */
+    private void gangHinweis() {
+        double raffer = bedienung.wert();
+        hf.hinweis("Zu Fuß: W A S D gehen, Umschalt zügig, Maus ziehen oder Pfeiltasten schauen · Klick in die Minikarte oder Doppelklick ins Bild: dorthin gehen · R Fahrrad, F mitfahren – G oder Esc beendet"
+                + (raffer > 20 ? String.format(Locale.GERMAN, " · Zeitraffer %.0f: Die Zeit läuft so viel schneller, als du gehst (Strg+Pfeil runter)", raffer) : ""), Hinweis.Art.INFO);
+    }
+
+    /** Beendet das Gehen; der Blick bleibt, wo er ist. Eine Ansicht „zu Fuß“ gilt dann nicht mehr als gewählt. */
+    private void gangEnde(Buehne b, boolean melden) {
+        com.dan.lauf.Gehblick g = b == null ? null : b.gehblick();
+        if (g == null) return;
+        double weg = g.weg;
+        b.zuFussEnde();
+        Ansicht a = ansichtJetzt;
+        if (a != null && a.gang) {
+            ansichtJetzt = null;
+            SwingUtilities.invokeLater(katalog::keineAnsicht);
+        }
+        protokoll.schreibe("Zu Fuß", String.format(Locale.GERMAN, "beendet nach %.0f m", weg));
+        if (melden) SwingUtilities.invokeLater(() -> hf.hinweis(String.format(Locale.GERMAN, "Gehen beendet nach %.0f m – der Blick fliegt wieder", weg), Hinweis.Art.INFO));
+    }
+
+    private void gangKopfUmschalten() {
+        boolean an = !einstellungen.wahr("gang.kopf", gangKopfVorgabe());
+        einstellungen.setze("gang.kopf", an);
+        Buehne b = buehne;
+        if (b != null) b.gangKopf(an);
+        hf.hinweis("Kopfbewegung beim Gehen " + (an ? "an" : "aus"), Hinweis.Art.INFO);
+    }
+
+    // ------------------------------------------------------------------ seit FG2: geführt gehen, Rad, mitfahren, Tafeln (Werkbuch HalligHooge 194)
+
+    private Ortstafel ortstafel;
+    private String mitfahrtGemeldet;
+
+    private boolean gangTafelVorgabe() { return !manifest.text("gang.tafel", "an").strip().equalsIgnoreCase("aus"); }
+
+    /** F325 A: zu Fuß von selbst an den Ort gehen; die Bühne sucht den Weg und meldet ihn. */
+    private void gehezu(Buehne b, double ost, double nord, String name) {
+        if (!b.gehezu(ost, nord)) return;
+        protokoll.schreibe("Zu Fuß", String.format(Locale.ROOT, "gehe nach %.0f %.0f", ost, nord) + (name != null ? " (" + name + ")" : ""));
+    }
+
+    /** Taste R (F327 A): Fahrrad oder zu Fuß; gilt sofort und bleibt für das nächste Absetzen. */
+    private void gangRadUmschalten() {
+        Buehne b = buehne;
+        if (b == null) return;
+        boolean rad = !b.gangRad();
+        b.gangRad(rad);
+        hf.hinweis(rad ? "Fahrrad: auf Wegen " + String.format(Locale.GERMAN, "%.0f", manifestZahl("gang.rad.tempo", 5.0)) + " m/s, abseits wird geschoben"
+                + (b.gehblick() == null ? " – gilt, sobald du zu Fuß bist (G)" : "") : "Zu Fuß", Hinweis.Art.INFO);
+        protokoll.schreibe("Zu Fuß", rad ? "Fahrrad" : "ohne Fahrrad");
+    }
+
+    /** Taste F (F328 A, F329 A): auf den Bock oder an Bord dessen, was in Reichweite ist; wer mitfährt, steigt ab. */
+    private void mitfahren() {
+        Buehne b = buehne;
+        if (b == null || kinoAktiv || kapitelAktiv || b.wechselt()) return;
+        if (mitfahrtEnde(b, false)) return;
+        if (b.gehblick() == null) {
+            hf.hinweis("Mitfahren geht zu Fuß (G): neben einen Pferdebus gehen, der an einem Halt steht, oder auf den Anleger zur Fähre – dann F", Hinweis.Art.INFO);
+            return;
+        }
+        Buehne.Mitfahrt m = b.gangReichweite();
+        if (m == null) {
+            hf.hinweis(String.format(Locale.GERMAN, "Nichts zum Mitfahren in Reichweite: Ein Pferdebus muss an einem Halt stehen (näher als %.0f m), ein Schiff am Anleger liegen "
+                    + "(näher als %.0f m, du auf dem Anleger)", manifestZahl("gang.bock.reichweite", 8), manifestZahl("gang.schiff.reichweite", 15)), Hinweis.Art.INFO);
+            return;
+        }
+        String f = b.einsteigen();
+        if (f != null) {
+            hf.hinweis(f, Hinweis.Art.FEHLER);
+            return;
+        }
+        ansichtJetzt = null;
+        katalog.keineAnsicht();
+        hf.leinwand.requestFocus();
+        boolean bock = "kutsche".equals(m.art());
+        hf.hinweis(bock ? "Auf dem Bock von " + m.name() + " – F, G oder Esc steigt ab, solange er steht" : "An Bord: " + m.name() + " – F geht von Bord, Esc auch unterwegs", Hinweis.Art.INFO);
+        protokoll.schreibe("Mitfahrt", m.name());
+    }
+
+    /** Beendet eine Mitfahrt, wenn es geht; wahr, wenn es eine gab (auch wenn das Absteigen jetzt nicht geht: dann sagt ein Hinweis, warum). */
+    private boolean mitfahrtEnde(Buehne b, boolean zurueck) {
+        Buehne.Mitfahrt m = b == null ? null : b.mitfahrt();
+        if (m == null) return false;
+        String f = b.aussteigen(zurueck);
+        if (f != null) hf.hinweis(f, Hinweis.Art.INFO);
+        else {
+            hf.hinweis("kutsche".equals(m.art()) ? "Abgestiegen – wieder zu Fuß neben " + m.name() : "Von Bord – wieder zu Fuß auf dem Anleger", Hinweis.Art.INFO);
+            protokoll.schreibe("Mitfahrt", "beendet: " + m.name());
+        }
+        return true;
+    }
+
+    private void gangTafelUmschalten() {
+        boolean an = !einstellungen.wahr("gang.tafel", gangTafelVorgabe());
+        einstellungen.setze("gang.tafel", an);
+        hf.hinweis("Tafeln der Orte beim Gehen " + (an ? "an" : "aus"), Hinweis.Art.INFO);
+    }
+
+    /** Je Takt der Oberfläche: der Hinweis, wenn etwas zum Mitfahren in Reichweite kommt, und die Tafel des Orts in der Nähe (F330 A). */
+    private String gangTakt(Buehne b, com.dan.lauf.Gehblick gb) {
+        Buehne.Mitfahrt mf = b.mitfahrt(), nah = mf == null && gb != null ? b.gangReichweite() : null;
+        String nk = nah == null ? null : nah.art() + nah.nummer();
+        if (nk != null && !nk.equals(mitfahrtGemeldet))
+            hf.hinweis("kutsche".equals(nah.art()) ? nah.name() + " steht hier" + (nah.wo() != null ? " (" + nah.wo() + ")" : "") + " – F: auf den Bock steigen"
+                    : nah.name() + " liegt am Anleger – F: an Bord gehen", Hinweis.Art.INFO);
+        // wer mitfährt, hört nach dem Absteigen nicht gleich wieder, dass der Wagen hier steht (Lauf FG2)
+        mitfahrtGemeldet = mf != null ? mf.art() + mf.nummer() : nk;
+        try {
+            com.dan.steuerhaus.atlas.Atlas at = gb != null || ortstafel != null ? landunterAtlas() : null;
+            if (ortstafel == null && at != null && gb != null) {
+                ortstafel = new Ortstafel(b.einblendung(), at);
+                ortstafel.naehe = manifestZahl("gang.tafel.naehe", Ortstafel.NAEHE);
+                ortstafel.weg = manifestZahl("gang.tafel.weg", Ortstafel.WEG);
+                ortstafel.dauer = manifestZahl("gang.tafel.dauer", Ortstafel.DAUER);
+            }
+            Einblendungen eb = ein;
+            if (ortstafel != null && mf != null) ortstafel.ruhe();              // auf dem Bock oder an Bord: keine Tafel, der Besuch bleibt
+            else if (ortstafel != null)
+                ortstafel.takt(gb != null && gb.steht ? gb.ost : Double.NaN, gb != null && gb.steht ? gb.nord : Double.NaN, b.hoehe(), System.currentTimeMillis(),
+                        einstellungen.wahr("gang.tafel", gangTafelVorgabe()) && !kinoAktiv && !kapitelAktiv, eb == null ? null : eb.platzUntenLinks());
+        } catch (RuntimeException x) {
+            if (!taktFehler) x.printStackTrace();
+            taktFehler = true;
+        }
+        if (mf != null) return " · " + ("kutsche".equals(mf.art()) ? "Auf dem Bock: " : "An Bord: ") + mf.name() + " (F steigt ab)";
+        return nah != null ? " · F: " + nah.name() : "";
     }
 
     /** Für die Abnahme: das Regiebuch nach dem ersten Bild im Kino abspielen. */
@@ -1636,7 +1849,10 @@ public final class Szenenapp {
             befehle.neu(id, "Regie/Fahrten", f.name, null, () -> {
                 Regisseur r = regisseur;
                 Buehne b = buehne;
-                if (r != null && b != null) r.fahre(f.aufgeloest(b::gelaendeHoehe));
+                if (r != null && b != null) {
+                    gangEnde(b, false);                                     // seit FG1
+                    r.fahre(f.aufgeloest(b::gelaendeHoehe));
+                }
             });
         }
     }
@@ -1736,6 +1952,7 @@ public final class Szenenapp {
             hf.hinweis("Aufnahme: mindestens zwei Schlüsselbilder (K)", Hinweis.Art.INFO);
             return;
         }
+        gangEnde(buehne, false);                                            // seit FG1
         r.fahre(new Fahrt("Aufnahme", aufnahme));
     }
 
@@ -1804,7 +2021,7 @@ public final class Szenenapp {
      */
     private void bordVerlassen(Buehne b) {
         Ansicht a = ansichtJetzt;
-        boolean anBord = a != null && (a.bord != null || a.kutsche != null);
+        boolean anBord = a != null && (a.bord != null || a.kutsche != null || a.gang);  // seit FG1: auch zu Fuß
         if (b.bordKamera() == null && !anBord) return;
         b.bordKamera(null);
         if (anBord) {
@@ -1822,7 +2039,10 @@ public final class Szenenapp {
         double px = e.getX() * s, py = e.getY() * s;
         var jetzt = b.zustand().blick;
         if (jetzt == null) return;
-        com.dan.lauf.Flotte.Marke mk = eb.markeBei(px, py);
+        // seit FG2 (F325 A): zu Fuß heißt ein Klick in die Minikarte oder auf einen Ortsnamen „dorthin gehen“, Umschalt+Klick setzt
+        // ab wie in FG1, ein Doppelklick ins Bild geht an den Punkt unter der Maus; ein Schiff in der Minikarte zählt als ihr Ort
+        boolean zuFuss = b.gehblick() != null;
+        com.dan.lauf.Flotte.Marke mk = zuFuss ? null : eb.markeBei(px, py);
         if (mk != null) {
             bordVerlassen(b);
             r.fliege(nebenMarke(mk, jetzt.ost, jetzt.nord, jetzt.richtung, b.spiegel(mk.ost(), mk.nord()), jetzt.bildwinkel), 3);
@@ -1830,6 +2050,12 @@ public final class Szenenapp {
             return;
         }
         double[] o = eb.karteOrt(px, py);
+        if (o != null && zuFuss) {
+            if (e.getClickCount() > 1) return;                              // der zweite Klick eines Doppelklicks
+            if (e.isShiftDown()) b.zuFuss(o[0], o[1], Double.NaN, Double.NaN, Double.NaN);
+            else gehezu(b, o[0], o[1], null);
+            return;
+        }
         if (o != null) {
             double boden = b.gelaendeHoehe(o[0], o[1]);
             bordVerlassen(b);
@@ -1840,12 +2066,29 @@ public final class Szenenapp {
         Object[] ort = eb.ortBei(px, py);
         if (ort != null) {
             double[] p = (double[]) ort[0];
+            if (zuFuss) {
+                if (e.getClickCount() > 1) return;
+                if (e.isShiftDown()) {
+                    b.zuFuss(p[0], p[1], Double.NaN, Double.NaN, Double.NaN);
+                    hf.hinweis("Zu Fuß an " + ort[1], Hinweis.Art.INFO);
+                } else {
+                    gehezu(b, p[0], p[1], String.valueOf(ort[1]));
+                    hf.hinweis("Zu Fuß nach " + ort[1], Hinweis.Art.INFO);
+                }
+                return;
+            }
             double dx = p[0] - jetzt.ost, dy = p[1] - jetzt.nord, d = Math.hypot(dx, dy);
             double richtung = d < 1 ? jetzt.richtung : (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360, a = Math.toRadians(richtung);
             double abst = 350, hoch = 87;
             bordVerlassen(b);
             r.fliege(new double[] {p[0] - Math.sin(a) * abst, p[1] - Math.cos(a) * abst, p[2] + hoch, richtung, -Math.toDegrees(Math.atan2(hoch, abst)), jetzt.bildwinkel}, 3);
             hf.hinweis("Flug nach " + ort[1], Hinweis.Art.INFO);
+            return;
+        }
+        if (zuFuss && e.getClickCount() == 2) {                             // Doppelklick ins Bild: dorthin gehen
+            double[] p = b.ort(e.getX() / (double) Math.max(1, hf.leinwand.getWidth()), e.getY() / (double) Math.max(1, hf.leinwand.getHeight()));
+            if (p == null) hf.hinweis("Dort ist kein Boden – der Doppelklick braucht einen Punkt auf dem Land", Hinweis.Art.INFO);
+            else gehezu(b, p[0], p[1], null);
         }
     }
 

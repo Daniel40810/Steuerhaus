@@ -271,6 +271,17 @@ public final class Einblendungen {
         };
     }
 
+    /**
+     * Seit FG2 (Lauf FG2): wo unten links über Maßstab und Legende Platz ist: {Abstand vom linken Rand, Abstand vom unteren
+     * Rand} (Pixel). Für die Tafel eines Orts beim Gehen.
+     */
+    public int[] platzUntenLinks() {
+        int y = px(16) + rand;
+        if (massK.sichtbar) y += px(50 + 10);
+        if (legende.sichtbar) y += legende.hoehe + px(10);
+        return new int[] {px(16), y};
+    }
+
     /** Zuletzt gezeigter Maßstab: {Länge (m), Bildpunkte, Zeile fy, Mitte fx}; null ohne. */
     public double[] massstab() { return massWert; }
 
@@ -676,8 +687,12 @@ public final class Einblendungen {
         for (Flotte.Marke m : mk)
             sm.append(Math.round((m.ost() - karte[0]) / w * kx * 2)).append(',').append(Math.round((m.nord() - karte[1]) / h * ky * 2)).append(',')
                     .append(m.schiff() ? Math.round(m.kurs() / 15) + (bewegt(m) ? "f" : "s") : "").append(';');
+        // seit FG2 (Werkbuch HalligHooge 194, F325 A): der Weg des geführten Gehens, vom Stand der Person bis ans Ziel
+        com.dan.lauf.Gehblick gb = b.gehblick();
+        double[][] weg = gb == null ? null : gb.linie;
+        double gegangen = weg == null ? 0 : gb.gegangen;
         String sig = Math.round((bl.ost - karte[0]) / w * kx) + "|" + Math.round((bl.nord - karte[1]) / h * ky) + "|" + Math.round(bl.richtung / 2) + "|" + t
-                + "|" + sm + "|" + (ueber == null ? "" : ueber.nummer() + ueber.zustand());
+                + "|" + sm + "|" + (ueber == null ? "" : ueber.nummer() + ueber.zustand()) + "|" + (weg == null ? "" : System.identityHashCode(weg) + ":" + Math.round(gegangen / 10));
         if (!neuWasser && sig.equals(kegelAlt)) return;
         kegelAlt = sig;
         BufferedImage bild = kartenBild;
@@ -734,6 +749,44 @@ public final class Einblendungen {
                 g.setColor(new Color(0x1A1A1A));
                 g.setStroke(new BasicStroke((float) (0.8 * s)));
                 g.draw(form);
+            }
+            // seit FG2: der Weg, den die Person noch geht (hell gesäumt), und sein Ziel
+            if (weg != null && weg[0].length >= 2) {
+                Path2D.Double p = new Path2D.Double();
+                double lang = 0;
+                boolean offen = false;
+                int n = weg[0].length;
+                for (int i = 0; i < n; i++) {
+                    double x = r + (weg[0][i] - karte[0]) / w * px(kx), y = r + (karte[3] - weg[1][i]) / h * px(ky);
+                    if (i > 0) {
+                        double l = Math.hypot(weg[0][i] - weg[0][i - 1], weg[1][i] - weg[1][i - 1]);
+                        if (!offen && lang + l > gegangen) {                      // hier steht die Person: ab da zeichnen
+                            double f = l > 1e-9 ? Math.max(0, Math.min(1, (gegangen - lang) / l)) : 0;
+                            double x0 = r + (weg[0][i - 1] + f * (weg[0][i] - weg[0][i - 1]) - karte[0]) / w * px(kx);
+                            double y0 = r + (karte[3] - weg[1][i - 1] - f * (weg[1][i] - weg[1][i - 1])) / h * px(ky);
+                            p.moveTo(x0, y0);
+                            offen = true;
+                        }
+                        lang += l;
+                    }
+                    if (offen) p.lineTo(x, y);
+                }
+                if (offen) {
+                    java.awt.Shape alt = g.getClip();
+                    g.clip(new java.awt.geom.Rectangle2D.Double(r, r, px(kx), px(ky)));
+                    g.setColor(Thema.mitAlpha(Color.WHITE, 220));
+                    g.setStroke(new BasicStroke((float) (3.4 * s), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.draw(p);
+                    g.setColor(t.akzent);
+                    g.setStroke(new BasicStroke((float) (1.8 * s), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.draw(p);
+                    double zx = r + (weg[0][n - 1] - karte[0]) / w * px(kx), zy = r + (karte[3] - weg[1][n - 1]) / h * px(ky), d = 4.2 * s;
+                    g.setColor(Color.WHITE);
+                    g.fill(new Ellipse2D.Double(zx - d, zy - d, 2 * d, 2 * d));
+                    g.setColor(t.akzent);
+                    g.fill(new Ellipse2D.Double(zx - d * 0.62, zy - d * 0.62, 1.24 * d, 1.24 * d));
+                    g.setClip(alt);
+                }
             }
             // Auge und Blickkegel
             double ex = r + (bl.ost - karte[0]) / w * px(kx), ey = r + (karte[3] - bl.nord) / h * px(ky);

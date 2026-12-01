@@ -36,6 +36,23 @@ Die ausführliche Beschreibung – Schichten, Schlüssel des Manifests, Bedienun
 | `messung`, `chronik`, `guete` | Messarchiv (Sammler ohne Fenster, Oracle über `com.dan.store`), Chronik der Hochwasser, Modell gegen Messung; seit DB5 wächst die Gezeit mit der Messung (`messung.Gezeitenbau`, `gezeiten.Gezeitenanalyse`) |
 | `demo` | SteuerhausCheck, RegieCheck, EinblendungCheck, KinoCheck, AusgabeCheck, AnalyseCheck, MessungCheck, ChronikCheck, GueteCheck, GezeitenCheck |
 
+Zu Fuß (seit FG1, Werkbuch HalligHooge 192/193): Menü Szene › Zu Fuß. Die Taste G setzt dich dort ab, wohin du schaust
+(Punkt in der Bildmitte; ohne Boden im Blick unter dem Auge); W A S D gehen, Umschalt geht zügig, die Maus oder die
+Pfeiltasten schauen; G oder Esc beendet, der Blick bleibt. Zu Fuß setzt ein Klick in die Minikarte oder auf einen Ortsnamen
+dort ab. Ansichten mit `gang = 1` beginnen zu Fuß. „Kopfbewegung beim Gehen“ merkt sich in den Einstellungen (`gang.kopf`).
+Manifest: `gang.auge`, `gang.groesse`, `gang.masse`, `gang.kopf`. Die Zeile im Bild nennt Tempo, Untergrund und im Wasser
+Tiefe und Strom. Ein Wechsel des Szenarios lässt dich stehen, wo du bist.
+
+Seit FG2 (Werkbuch HalligHooge 194/195; F324–F330): Zu Fuß heißt ein Klick in die Minikarte oder auf einen Ortsnamen
+„dorthin gehen“ (Umschalt+Klick setzt ab wie in FG1), ein Doppelklick ins Bild geht an den Punkt unter der Maus; der Weg
+steht in der Minikarte, die Zeile im Bild nennt Rest und Zeit. Taste R: Fahrrad oder zu Fuß. Taste F: mitfahren – auf
+den Bock eines Pferdebusses, der an einem Halt steht, oder vom Anleger an Bord der Fähre oder des Adler-Express, die dort
+liegen; F, G oder Esc steigt ab (vom Bock nur im Stand, vom Schiff nur am Anleger; Esc setzt vom Schiff auf den Anleger
+zurück). `buehne.Ortstafel`: Kommst du näher als 60 m an einen Ort des Atlas, erscheint unten links seine Tafel (Art,
+Name, Kuppe, Häuser, erster Absatz), einmal je Besuch, 20 s; Schalter „Tafeln der Orte beim Gehen“. Manifest:
+`gang.rad.tempo`, `gang.rad.auge`, `gang.bock.reichweite`, `gang.schiff.reichweite`, `gang.tafel`, `gang.tafel.naehe`,
+`gang.tafel.weg`, `gang.tafel.dauer`.
+
 Importregel: Der Kern kennt weder AWT, Swing, FStyle noch den Renderer; `thema` und `ui` kennen FStyle, erst `buehne`
 kennt `com.dan.lauf`, `com.dan.core`, `com.dan.render.overlay` und `com.dan.kino`. Kein Paket kennt ein Projekt. Der
 Renderer kennt das Steuerhaus nicht. `SteuerhausCheck` prüft das.

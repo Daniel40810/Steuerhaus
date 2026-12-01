@@ -304,6 +304,10 @@ public final class SteuerhausCheck {
         teil("6n Watt-Fenster (Z3)");
         watt(m, sz, b, bilder);
 
+        teil("6o Zu Fuß (FG1, FG2)");
+        zuFuss(m, sz, b);
+        zuFuss2(m, b, at);
+
         teil("7 Bilder der Oberfläche");
         if (bilder != null) {
             File ab = bilder;
@@ -1832,6 +1836,99 @@ public final class SteuerhausCheck {
         if (p.startsWith("java.awt") || p.startsWith("javax.")) return !kern && (p.startsWith("java.awt") || p.startsWith("javax.swing") || p.startsWith("javax.imageio"));
         if (p.startsWith("com.dan.")) return !kern;                                  // FStyle
         return true;
+    }
+
+    /** Seit FG1 (Werkbuch HalligHooge 192): Befehle, Taste, Ansichten und Werte des Gehens. */
+    static void zuFuss(Manifest m, Szenen sz, Befehle b) {
+        var an = b.finde("gang.an");
+        var kopf = b.finde("gang.kopf");
+        pruefe(an != null && "G".equals(an.taste) && kopf != null, "FG1: Befehle „Zu Fuß gehen / beenden“ (Taste G) und „Kopfbewegung beim Gehen“",
+                (an == null ? "gang.an fehlt" : an.name + " (" + an.taste + ")") + ", " + (kopf == null ? "gang.kopf fehlt" : kopf.name), "beide da, Taste G");
+        pruefe(!Befehle.KAMERA.contains("g") && Befehle.KAMERA.containsAll(java.util.Set.of("w", "a", "s", "d", "shift", "up", "down", "left", "right")),
+                "FG1: W A S D, Umschalt und die Pfeiltasten gehören der Kamera, G nicht", String.valueOf(Befehle.KAMERA), "wie gesetzt");
+        List<String> gang = new ArrayList<>(), ohneGruppe = new ArrayList<>();
+        java.util.Set<String> imKatalog = new java.util.HashSet<>();
+        for (Manifest.Gruppe g : m.gruppen("ansichten")) imKatalog.addAll(g.schluessel());
+        for (com.dan.lauf.Ansicht a : sz.ansichten())
+            if (a.gang) {
+                gang.add(a.schluessel);
+                if (!imKatalog.contains(a.schluessel)) ohneGruppe.add(a.schluessel);
+                // seit FG2: auf einem Deck über dem Wasser steht die Höhe in m NHN (das Gelände hat dort keinen Wert)
+                if (a.ueberBoden && Math.abs(a.hoehe - 1.7) > 0.31) ohneGruppe.add(a.schluessel + " (Höhe " + a.hoehe + ")");
+            }
+        pruefe(!gang.isEmpty() && ohneGruppe.isEmpty(), "FG1: Ansichten zu Fuß (gang = 1), jede in einer Gruppe des Katalogs und mit Augenhöhe über dem Boden (auf einem Deck in m NHN)",
+                gang + (ohneGruppe.isEmpty() ? "" : "; fehlt: " + ohneGruppe), "mindestens eine, alle im Katalog");
+        double auge = zahl(m, "gang.auge", 1.70), groesse = zahl(m, "gang.groesse", 1.80), masse = zahl(m, "gang.masse", 75);
+        pruefe(auge >= 1.0 && auge <= 2.0 && groesse >= auge && groesse <= 2.2 && masse >= 40 && masse <= 150, "FG1: die Person im Manifest (gang.auge, gang.groesse, gang.masse)",
+                String.format(Locale.GERMAN, "Auge %.2f m, Größe %.2f m, Masse %.0f kg", auge, groesse, masse), "plausibel");
+    }
+
+    /** Seit FG2 (Werkbuch HalligHooge 194): Rad, mitfahren, Tafeln der Orte – Befehle, Tasten, Werte des Manifests und die Regel der Tafel. */
+    static void zuFuss2(Manifest m, Befehle b, com.dan.steuerhaus.atlas.Atlas at) {
+        var rad = b.finde("gang.rad");
+        var mit = b.finde("gang.mit");
+        var tafel = b.finde("gang.tafel");
+        pruefe(rad != null && "R".equals(rad.taste) && mit != null && "F".equals(mit.taste) && tafel != null, "FG2: Befehle „Fahrrad / zu Fuß“ (R), „Mitfahren / absteigen“ (F), „Tafeln der Orte beim Gehen“",
+                (rad == null ? "gang.rad fehlt" : rad.name + " (" + rad.taste + ")") + ", " + (mit == null ? "gang.mit fehlt" : mit.name + " (" + mit.taste + ")") + ", " + (tafel == null ? "gang.tafel fehlt" : tafel.name),
+                "alle da, Tasten R und F");
+        List<String> doppelt = new ArrayList<>();
+        for (var x : b.alle()) if (x != rad && x != mit && ("R".equals(x.taste) || "F".equals(x.taste))) doppelt.add(x.name);
+        pruefe(doppelt.isEmpty() && !Befehle.KAMERA.contains("r") && !Befehle.KAMERA.contains("f"), "FG2: R und F gehören keinem anderen Befehl und nicht der Kamera", doppelt.isEmpty() ? "frei" : doppelt.toString(), "frei");
+        double tempo = zahl(m, "gang.rad.tempo", 5.0), auge = zahl(m, "gang.rad.auge", 1.90), bock = zahl(m, "gang.bock.reichweite", 8), schiff = zahl(m, "gang.schiff.reichweite", 15);
+        pruefe(tempo >= 2 && tempo <= 10 && auge >= 1.5 && auge <= 2.3 && bock >= 2 && bock <= 30 && schiff >= 5 && schiff <= 60, "FG2: Rad und Reichweiten im Manifest (gang.rad.tempo, gang.rad.auge, gang.bock.reichweite, gang.schiff.reichweite)",
+                String.format(Locale.GERMAN, "%.1f m/s, Auge %.2f m, Bock %.0f m, Schiff %.0f m", tempo, auge, bock, schiff), "plausibel");
+        double nah = zahl(m, "gang.tafel.naehe", 60), weg = zahl(m, "gang.tafel.weg", 100), dauer = zahl(m, "gang.tafel.dauer", 20);
+        pruefe(nah >= 10 && nah < weg && weg <= 500 && dauer >= 3 && dauer <= 120, "FG2: Tafel bei Annäherung im Manifest (gang.tafel.naehe, gang.tafel.weg, gang.tafel.dauer)",
+                String.format(Locale.GERMAN, "näher als %.0f m, Besuch endet ab %.0f m, %.0f s", nah, weg, dauer), "Nähe < Weite, plausibel");
+        if (at == null) {
+            info("FG2: Tafel bei Annäherung", "ohne Atlas nicht geprüft");
+            return;
+        }
+        com.dan.steuerhaus.atlas.Atlas.Ort o = null;
+        for (var x : at.orte) if (x.name().equals("Hanswarft")) o = x;
+        if (o == null && !at.orte.isEmpty()) o = at.orte.get(0);
+        if (o == null) {
+            info("FG2: Tafel bei Annäherung", "der Atlas hat keine Orte");
+            return;
+        }
+        // allein an diesem Ort: von Westen heran, bleiben, fort, wieder heran (kein anderer Ort näher als 100 m an der Bahn)
+        var ot = new com.dan.steuerhaus.buehne.Ortstafel(null, at);
+        ot.naehe = nah;
+        ot.weg = weg;
+        ot.dauer = dauer;
+        long t = 1_000_000;
+        ot.takt(o.ost() - (nah + 5), o.nord(), 1080, t, true);
+        boolean fern = ot.gezeigt() == null;
+        ot.takt(o.ost() - (nah - 1), o.nord(), 1080, t += 1000, true);
+        boolean da = ot.gezeigt() == o && ot.gezeigtZahl == 1;
+        ot.takt(o.ost() - 5, o.nord(), 1080, t += (long) (500 * dauer), true);
+        boolean bleibt = ot.gezeigt() == o && ot.gezeigtZahl == 1;
+        ot.takt(o.ost() - 5, o.nord(), 1080, t += (long) (600 * dauer), true);
+        boolean geht = ot.gezeigt() == null;
+        ot.takt(o.ost() - 2, o.nord(), 1080, t += 5000, true);
+        boolean einmal = ot.gezeigt() == null && ot.gezeigtZahl == 1;
+        ot.takt(o.ost() - (weg + 1), o.nord(), 1080, t += 60000, true);
+        ot.takt(o.ost() - (nah - 1), o.nord(), 1080, t += 60000, true);
+        boolean wieder = ot.gezeigt() == o && ot.gezeigtZahl == 2;
+        ot.takt(o.ost() - (weg + 1), o.nord(), 1080, t += 1000, true);
+        boolean fort = ot.gezeigt() == null;
+        ot.takt(o.ost() - (nah - 1), o.nord(), 1080, t += 1000, false);
+        boolean aus = ot.gezeigt() == null && ot.gezeigtZahl == 2;
+        pruefe(fern && da && bleibt && geht && einmal && wieder && fort && aus, "FG2 (F330 A): Tafel von „" + o.name() + "“ – erst in der Nähe, bleibt, geht nach der Dauer, einmal je Besuch, nach der Weite wieder, aus dem Besuch fort, abgeschaltet nie",
+                (fern ? "" : "schon fern; ") + (da ? "" : "nicht in der Nähe; ") + (bleibt ? "" : "bleibt nicht; ") + (geht ? "" : "geht nicht; ") + (einmal ? "" : "zweimal im Besuch; ") + (wieder ? "" : "kommt nicht wieder; ")
+                        + (fort ? "" : "bleibt beim Fortgehen; ") + (aus ? "" : "trotz Schalter; ") + ot.gezeigtZahl + " Tafeln", "alle acht; 2 Tafeln");
+        String text = at.text("tafel." + o.schluessel() + ".text");
+        java.awt.image.BufferedImage im = com.dan.steuerhaus.buehne.Ortstafel.bild(o, text, 1080);
+        pruefe(im.getWidth() == 520 && im.getHeight() >= 90 && im.getHeight() <= 330 && text != null, "FG2: Bild der Tafel bei 1080 Zeilen (Pixel), mit Text aus dem Atlas",
+                im.getWidth() + " × " + im.getHeight() + (text == null ? ", ohne Text" : ", Text " + text.length() + " Zeichen") + "; " + com.dan.steuerhaus.buehne.Ortstafel.werte(o), "520 × 90 … 330, mit Text");
+    }
+
+    private static double zahl(Manifest m, String k, double v) {
+        try {
+            return Double.parseDouble(m.text(k, String.valueOf(v)).strip().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
     }
 
     static void sammle(File d, List<File> l) {
