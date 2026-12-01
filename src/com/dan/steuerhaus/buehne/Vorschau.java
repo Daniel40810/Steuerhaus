@@ -32,6 +32,15 @@ import java.util.Map;
  * <p>
  * Seit T2 (Werkbuch HalligHooge 190): in den Ansichten aus {@code vorschau.anker} bleiben die Fischer vor Anker
  * ({@code Flotte.nurAnker}), damit ihr Ankerplatz bei Tag ein Bild bekommt.
+ * <p>
+ * Seit Wetter W5a (Wetter-Werkbuch 8): das Bild eines Szenarios mit dem Wetter seiner Szene, wie die Anwendung es zeigt;
+ * die Bilder der Ansichten ohne Wetter – sie zeigen den Ort (Daniel 01.12.2026, W5c);
+ * das Wetter läuft vom Beginn der Szene bis zur Zeit des Bilds vor (die Schneedecke wächst; {@code Buehne.wetterFilm}).
+ * Die Zeit des Bilds eines Szenarios bestimmt das Manifest, sonst gilt der Beginn:
+ * <pre>
+ * vorschau.szenario.gewitter = 2026-10-30T14:50:00Z
+ * </pre>
+ * {@code -Dvorschau.nur=szenario_gewitter,szenario_schneesturm} rechnet nur die genannten Bilder.
  */
 public final class Vorschau {
     public static final int BREITE = 480, HOEHE = 270;
@@ -43,7 +52,10 @@ public final class Vorschau {
     public static File ordner(Szenen szenen) { return new File(szenen.datei.getAbsoluteFile().getParentFile(), "vorschau"); }
 
     /** Legt alle Bilder an; gibt die Zahl der Bilder zurück. Fehler einzelner Bilder werden gemeldet, nicht geworfen. */
-    public static int erzeugen(Manifest m, Szenen szenen) throws Exception { return erzeugen(m, szenen, null); }
+    public static int erzeugen(Manifest m, Szenen szenen) throws Exception {
+        String nur = System.getProperty("vorschau.nur");                     // seit W5a
+        return erzeugen(m, szenen, nur == null || nur.isBlank() ? null : new java.util.HashSet<>(java.util.Arrays.asList(nur.strip().split("[,\\s]+"))));
+    }
 
     /**
      * Seit T2 (Werkbuch HalligHooge 190): nur die genannten Bilder (Dateinamen ohne .png, etwa {@code ansicht_trawler};
@@ -60,7 +72,9 @@ public final class Vorschau {
         for (Szenario s : szenen.szenarien()) {
             if (s.live()) continue;
             if (erstes == null) erstes = s;
-            auftraege.computeIfAbsent(s.schluessel, k -> new java.util.ArrayList<>()).add(new Auftrag("szenario_" + s.schluessel, s.ansicht != null ? szenen.ansicht(s.ansicht) : szenen.ansichten().get(0), null));
+            String zs = m.text("vorschau.szenario." + s.schluessel, "").strip();      // seit W5a: die Zeit des Bilds
+            auftraege.computeIfAbsent(s.schluessel, k -> new java.util.ArrayList<>()).add(new Auftrag("szenario_" + s.schluessel, s.ansicht != null ? szenen.ansicht(s.ansicht) : szenen.ansichten().get(0),
+                    zs.isEmpty() ? null : Instant.parse(zs)));
         }
         if (erstes == null) {
             System.out.println("Vorschau: kein Szenario aus dem Archiv – keine Bilder");
@@ -85,11 +99,19 @@ public final class Vorschau {
             Szenario s = szenen.szenario(e.getKey());
             try (Buehne b = Buehne.ohneFenster(gebiet, BREITE, HOEHE)) {
                 if (po != null) b.pegel(szenen.text("pegel.name", "Pegel"), po[0], po[1], szenen.zahl("pegel.umkreis", 300));
+                b.wetterFilm(true);                                         // seit W5a: das Wetter der Szene wie in der Anwendung,
+                b.wetterDerSzene(true);                                     // ohne Live, bis zur Zeit des Bilds vorgelaufen
                 b.oeffne(s);
                 for (Object o : e.getValue()) {
                     Auftrag a = (Auftrag) o;
                     long n1 = System.nanoTime();
                     try {
+                        // seit W5c: Wetter nur im Bild eines Szenarios; die Ansichten zeigen den Ort ohne Wetter
+                        boolean mitWetter = a.datei().startsWith("szenario_");
+                        if (mitWetter != b.wetterDerSzene()) {
+                            b.wetterDerSzene(mitWetter);
+                            if (!mitWetter && b.wetterOffen() != null) b.wetterOffen().aus();
+                        }
                         double t = a.zeit() != null ? b.uhr().t(a.zeit()) : b.uhr().sekunden();
                         Blick bl = new Blick();
                         a.ansicht().setze(bl, b.gelaende, b.utm(), b.uhr().bei(t));
@@ -112,7 +134,8 @@ public final class Vorschau {
                             }
                         ImageIO.write(bild, "png", new File(ordner, a.datei() + ".png"));
                         n++;
-                        System.out.printf(Locale.GERMAN, "  Vorschau %-36s %s, %s in %.1f s%n", a.datei(), s.name, a.ansicht().name, (System.nanoTime() - n1) / 1e9);
+                        System.out.printf(Locale.GERMAN, "  Vorschau %-36s %s, %s%s in %.1f s%n", a.datei(), s.name, a.ansicht().name,
+                                b.wetterAn() ? ", Wetter " + b.wetterKurz() : "", (System.nanoTime() - n1) / 1e9);
                     } catch (Exception x) {
                         fehler++;
                         System.out.println("  FEHLT  Vorschau " + a.datei() + ": " + x);

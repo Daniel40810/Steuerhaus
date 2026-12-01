@@ -16,7 +16,35 @@ public final class Tonwerte {
         double[] t = b.tonWerte(z.blick.ost, z.blick.nord, z.jetzt);
         double boden = Double.isNaN(t[1]) ? 0 : t[1];
         double wasser = !Double.isNaN(t[0]) ? t[0] : Double.isNaN(z.pegel) ? Double.NaN : z.pegel;
-        return werte(z.wind, z.windU, z.windV, z.blick.richtung, z.blick.hoehe - boden, Double.isNaN(wasser) ? Double.POSITIVE_INFINITY : z.blick.hoehe - wasser, t[2], t[3], t[4]);
+        Klang.Werte w = werte(z.wind, z.windU, z.windV, z.blick.richtung, z.blick.hoehe - boden, Double.isNaN(wasser) ? Double.POSITIVE_INFINITY : z.blick.hoehe - wasser, t[2], t[3], t[4]);
+        return mitWetter(w, b.wetterTon());
+    }
+
+    /**
+     * Seit Wetter W5a: je Blitz im Bild seit {@code bis[0]} (Uhr des Bilds) ein Donner in k, verzögert um den Weg des Schalls
+     * (340 m/s) [G] – wie die App im Takt des Tons; {@code bis[0]} rückt vor (NaN am Anfang). Für Filme (Ausgabe).
+     */
+    public static void donner(Buehne b, Klang k, double[] bis) {
+        double[] wt = b.wetterTon();
+        if (wt != null && wt[3] > 0) {
+            if (!Double.isNaN(bis[0]) && wt[4] > bis[0])
+                for (double[] bl : b.blitzeZwischen(bis[0], wt[4])) k.donner(bl[0] - wt[4] + bl[1] / 340.0, bl[1], (int) bl[2]);
+            bis[0] = wt[4];
+        } else bis[0] = wt != null ? wt[4] : Double.NaN;
+    }
+
+    /**
+     * Seit Wetter W4 (WF31 A): Regen und Hagel aus dem Wetter (b.wetterTon: Regen mm/h, Hagel, Schnee cm/h, Gewitter, Uhr) [G]:
+     * Regen = lg(1 + R) / lg(31) (30 mm/h: voll), Hagel wie er ist; Schnee dämpft das Rauschen des Winds um bis zu ein Drittel
+     * und die Möwen ganz. Ohne Wetter bleibt w.
+     */
+    public static Klang.Werte mitWetter(Klang.Werte w, double[] wt) {
+        if (wt == null) return w;
+        double r = Math.max(0, Math.min(1, Math.log10(1 + Math.max(0, wt[0])) / Math.log10(31)));
+        double h = Math.max(0, Math.min(1, wt[1]));
+        double s = Math.max(0, Math.min(1, wt[2] / 2));
+        double regenMoewen = Math.max(0, 1 - 2 * r - 2 * s);
+        return new Klang.Werte(w.wind() * (1 - s / 3), w.windVon(), w.brandung(), w.nah(), w.tag(), w.moewen() * regenMoewen, w.plaetschern() * (1 - r), r, h);
     }
 
     /**

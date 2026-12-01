@@ -26,9 +26,26 @@ public final class Klang {
      * Die Steuerung: Wind am Auge (m/s), woher er kommt gegen die Blickrichtung (Grad; 90: von rechts), Brandung,
      * Nähe zum Wasser, Tag, Möwen, Plätschern (je 0 … 1).
      */
-    public record Werte(double wind, double windVon, double brandung, double nah, double tag, double moewen, double plaetschern) {
+    public record Werte(double wind, double windVon, double brandung, double nah, double tag, double moewen, double plaetschern, double regen, double hagel) {
         public static final Werte STILL = new Werte(0, 0, 0, 0, 0, 0, 0);
+
+        /** Ohne Regen und Hagel (wie vor Wetter W4). */
+        public Werte(double wind, double windVon, double brandung, double nah, double tag, double moewen, double plaetschern) {
+            this(wind, windVon, brandung, nah, tag, moewen, plaetschern, 0, 0);
+        }
     }
+
+    /**
+     * Seit Wetter W4 (WF31 A): ein Donner – Beginn (s ab jetzt), Abstand des Blitzes (m), Art (0 zur Erde, 1 in der Wolke).
+     * Nah (unter 3 km) mit Knall, fern nur Grollen, tiefer und länger [G].
+     */
+    public void donner(double inS, double abstandM, int art) {
+        if (!(abstandM > 0) || abstandM > 30000) return;
+        donnerNeu.add(new double[] {Math.max(0, inS), abstandM, art});
+    }
+
+    /** Seit W4: wie viele Donner bisher begonnen haben (für die Prüfung). */
+    public int donner() { return donnerZahl; }
 
     /** Zeitkonstante, mit der die Werte gleiten (s) [G]. */
     public static final double GLEITEN = 0.6;
@@ -50,6 +67,13 @@ public final class Klang {
     private final List<Ruf> rufe = new ArrayList<>();
     private int rufZahl;
     private long t;
+    // seit Wetter W4: Regen, Hagel, Donner
+    private double regen, hagel;
+    private final Svf regenL = new Svf(), regenR = new Svf();
+    private final List<double[]> prasseln = new ArrayList<>();
+    private final java.util.concurrent.ConcurrentLinkedQueue<double[]> donnerNeu = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final List<Donner> donner = new ArrayList<>();
+    private int donnerZahl;
 
     public Klang(long saat, int rate) {
         this.rate = rate;
@@ -74,6 +98,13 @@ public final class Klang {
             double gBoe = Math.max(0.2, Math.min(1.4, 0.65 + 0.35 * boe));
             double gl = Math.sqrt(0.5 * (1 - 0.6 * pan)), gr = Math.sqrt(0.5 * (1 + 0.6 * pan));
             double bLaut = brandung * nah * 0.7, pLaut = plaetschern * 0.5;
+            // seit Wetter W4: Regen als Rauschen um 4,5 kHz und Prasseln einzelner Tropfen, Hagel härter und seltener [G]
+            double rLaut = 0.32 * regen, hLaut = 0.5 * hagel;
+            double tropfenJeS = 30 + 600 * regen * regen, koernerJeS = 60 * hagel;
+            for (double[] d; (d = donnerNeu.poll()) != null; ) {
+                donner.add(new Donner(t + (long) (d[0] * rate), d[1], (int) d[2], rnd.split()));
+                donnerZahl++;
+            }
             for (int k = 0; k < m; k++) {
                 int i = ab + s + k;
                 t++;
@@ -121,6 +152,46 @@ public final class Klang {
                     l += pLaut * 0.35 * tl;
                     r += pLaut * 0.35 * tr;
                 }
+                // ---- seit W4: Regen und Hagel
+                if (rLaut > 1e-3 || hLaut > 1e-3) {
+                    l += rLaut * regenL.bandpass(weiss(), 4500, 0.6, rate) * 0.9;
+                    r += rLaut * regenR.bandpass(weiss(), 4500, 0.6, rate) * 0.9;
+                    if (rLaut > 1e-3 && rnd.nextDouble() < tropfenJeS * dt)
+                        prasseln.add(new double[] {0, 0.0012 + 0.002 * rnd.nextDouble(), (0.3 + 0.7 * rnd.nextDouble()) * rLaut, rnd.nextDouble() * 1.8 - 0.9,
+                                2500 + 5000 * rnd.nextDouble(), 0});
+                    if (hLaut > 1e-3 && rnd.nextDouble() < koernerJeS * dt)
+                        prasseln.add(new double[] {0, 0.003 + 0.004 * rnd.nextDouble(), (0.5 + 0.5 * rnd.nextDouble()) * hLaut, rnd.nextDouble() * 1.8 - 0.9,
+                                1200 + 2800 * rnd.nextDouble(), 0});
+                }
+                if (!prasseln.isEmpty()) {
+                    double tl = 0, tr = 0;
+                    for (int j = prasseln.size() - 1; j >= 0; j--) {
+                        double[] d = prasseln.get(j);
+                        d[0] += dt;
+                        if (d[0] > 6 * d[1]) {
+                            prasseln.remove(j);
+                            continue;
+                        }
+                        d[5] += 2 * Math.PI * d[4] * dt;
+                        double e = d[2] * Math.exp(-d[0] / d[1]) * Math.sin(d[5]);
+                        tl += e * (1 - d[3]) * 0.5;
+                        tr += e * (1 + d[3]) * 0.5;
+                    }
+                    l += 0.6 * tl;
+                    r += 0.6 * tr;
+                }
+                // ---- seit W4: Donner
+                for (int j = donner.size() - 1; j >= 0; j--) {
+                    Donner dn = donner.get(j);
+                    if (t < dn.ab) continue;
+                    double v = dn.schritt(dt, rate);
+                    if (dn.fertig()) {
+                        donner.remove(j);
+                        continue;
+                    }
+                    l += v * (1 - dn.pan) * 0.5;
+                    r += v * (1 + dn.pan) * 0.5;
+                }
                 // ---- Möwen
                 if (moewen * tag > 1e-3 && rnd.nextDouble() < moewen * tag / 9.0 * dt) {
                     int z = 1 + rnd.nextInt(4);
@@ -155,6 +226,54 @@ public final class Klang {
         tag += a * (w.tag() - tag);
         moewen += a * (w.moewen() - moewen);
         plaetschern += a * (w.plaetschern() - plaetschern);
+        regen += a * (w.regen() - regen);
+        hagel += a * (w.hagel() - hagel);
+    }
+
+    /**
+     * Seit Wetter W4: ein Donner. Braunes Rauschen durch einen Tiefpass (nah 220 Hz, fern 70 Hz), das in Schüben grollt
+     * (Hüllkurve aus 3 bis 7 Stößen, die abklingen); Dauer 2 s plus 1 s je 1,5 km, Lautstärke nach 1/√Abstand ab 1 km,
+     * in der Wolke halb so laut; unter 3 km zu Beginn ein Knall (helles Rauschen, 0,15 s) [G].
+     */
+    private static final class Donner {
+        final long ab;
+        final double dauer, laut, fc, pan, knall;
+        final double[] stoss;
+        final java.util.SplittableRandom r;
+        final Svf tiefL = new Svf(), hell = new Svf();
+        double t, braun;
+
+        Donner(long ab, double abstand, int art, java.util.SplittableRandom r) {
+            this.ab = ab;
+            this.r = r;
+            dauer = 2 + abstand / 1500;
+            laut = (art == 0 ? 0.9 : 0.45) * Math.min(1, Math.sqrt(1000 / Math.max(1000, abstand)));
+            fc = Math.max(70, 220 - abstand / 60);
+            pan = r.nextDouble() * 1.4 - 0.7;
+            knall = abstand < 3000 ? (1 - abstand / 3000) : 0;
+            int n = 3 + r.nextInt(5);
+            stoss = new double[2 * n];
+            for (int i = 0; i < n; i++) {
+                stoss[2 * i] = dauer * (i == 0 ? 0 : 0.05 + 0.7 * r.nextDouble());
+                stoss[2 * i + 1] = (i == 0 ? 1 : 0.3 + 0.7 * r.nextDouble());
+            }
+        }
+
+        boolean fertig() { return t > dauer; }
+
+        double schritt(double dt, int rate) {
+            t += dt;
+            double env = 0;
+            for (int i = 0; i < stoss.length; i += 2) {
+                double x = t - stoss[i];
+                if (x >= 0) env += stoss[i + 1] * (1 - Math.exp(-x / 0.08)) * Math.exp(-x / (0.25 * dauer));
+            }
+            env *= Math.max(0, 1 - t / dauer);
+            braun = 0.997 * braun + 0.08 * (r.nextDouble() * 2 - 1);
+            double v = tiefL.tiefpass(braun, fc, rate) * 3.0 * env;
+            if (knall > 0 && t < 0.15) v += knall * Math.exp(-t / 0.04) * hell.bandpass(r.nextDouble() * 2 - 1, 1800, 0.5, rate) * 1.5;
+            return laut * v;
+        }
     }
 
     /** Weich begrenzt auf −1 … 1. */

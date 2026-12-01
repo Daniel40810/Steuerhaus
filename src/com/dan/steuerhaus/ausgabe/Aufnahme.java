@@ -35,6 +35,10 @@ import java.util.function.Consumer;
  * <li>zurück nach sRGB, 8 Bit, gerundet.</li>
  * </ol>
  * Alles hängt nur von der Folge ab, nicht von der Uhr des Rechners: Dieselbe Aufnahme gibt dieselben Bilder.
+ * <p>
+ * Seit Wetter W5a (Wetter-Werkbuch 8): mit {@link #wetter(boolean)} das Wetter der Szene wie in der App (Ausgabe: an,
+ * {@code --ohne-wetter}: aus; Prüfungen ohne), ohne Live-Wetter; nach jedem Sprung der Zeit läuft es vom Beginn der Szene
+ * vor ({@code Buehne.wetterFilm}), die Böen gehen mit der Filmzeit.
  */
 public final class Aufnahme implements AutoCloseable {
     /**
@@ -62,6 +66,7 @@ public final class Aufnahme implements AutoCloseable {
     private final double marke;
     private final Consumer<String> meldung;
     private Szenario jetzt;
+    private boolean wetter;                                                 // seit W5a
     private long bildNr;
     private boolean begonnen, benutzt;
 
@@ -107,8 +112,27 @@ public final class Aufnahme implements AutoCloseable {
         buehneBauen();
     }
 
+    /**
+     * Seit Wetter W5a: das Wetter der Szene in dieser Aufnahme (vor dem ersten Szenario setzen; gilt auch für frische
+     * Bühnen). Ohne Aufruf: kein Wetter.
+     */
+    public Aufnahme wetter(boolean an) {
+        wetter = an;
+        if (b != null) {
+            b.wetterFilm(an);
+            b.wetterDerSzene(an);
+        }
+        return this;
+    }
+
+    public boolean wetter() { return wetter; }
+
     private void buehneBauen() throws Exception {
         b = Buehne.ohneFenster(sz.gebiet(), o.breite(), o.hoehe(), (name, anteil) -> this.meldung.accept(String.format(java.util.Locale.GERMAN, "Bühne: %s (%.0f %%)", name, 100 * anteil)));
+        if (wetter) {                                                       // seit W5a
+            b.wetterFilm(true);
+            b.wetterDerSzene(true);
+        }
         try {
             double[] p = sz.zahlen("pegel.ort");
             if (p != null) b.pegel(sz.text("pegel.name", "Pegel"), p[0], p[1], sz.zahl("pegel.umkreis", 300));

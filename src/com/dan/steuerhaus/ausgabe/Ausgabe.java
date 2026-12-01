@@ -35,6 +35,8 @@ import java.util.Locale;
  *      [--vergleich szenario [--ausrichten uhrzeit|hochwasser]]   (seit W5: zwei Bilder _A.png, _B.png)
  * Seit X5 hat ein Video Ton ({@link com.dan.steuerhaus.ton.Klang}, je Bild aus dem Zustand), als AAC im MP4 oder als
  * {@code <ziel>.wav} neben der PNG-Folge; {@code --ohne-ton} lässt ihn weg.
+ * Seit Wetter W5a zeigen Video, Standbild, Postkarte und Vergleich das Wetter der Szene wie die App (Regen, Hagel und je
+ * Blitz der Donner im Ton); {@code --ohne-wetter} lässt es weg.
  * … --postkarte a6|4k|quadrat (--lesezeichen … | --blick …) [--vorlage Name|Nummer] [--zeilen "Titel|Zeile"]
  * … --standbild oder --postkarte dazu [--gespanne "s1 s2 s3"] (seit HalligHooge K4: die Pferdebusse an diesen Stellen, wie in der App)
  *      (seit X4: das Bild in der Bildfläche der Vorlage, ohne Einblendungen, mit Rahmen und Unterschrift; {@link Postkarte})
@@ -59,7 +61,7 @@ public final class Ausgabe {
         String regie = null, fahrt = null, szenario = null, zeit = null, lz = null, blick = null, ffmpeg = null, vergleich = null, ausrichten = "uhrzeit";
         int breite = 1920, hoehe = 1080, teil = 8, crf = 18;
         double bjs = 24, verschluss = 180, korn = Double.NaN;
-        boolean einbl = true, png = false, standbild = false, mitTon = true, jahr = false, gezeiten = false, watt = false, guete = false;
+        boolean einbl = true, png = false, standbild = false, mitTon = true, jahr = false, gezeiten = false, watt = false, guete = false, mitWetter = true;
         String postkarte = null, vorlage = null, zeilen = null;
         String folge = null, bereich = null, schritt = null, vname = null;
         List<String> vsonden = new ArrayList<>();
@@ -95,6 +97,7 @@ public final class Ausgabe {
                 case "--ohne-korn" -> korn = 0;
                 case "--ohne-einblendung" -> einbl = false;
                 case "--ohne-ton" -> mitTon = false;
+                case "--ohne-wetter" -> mitWetter = false;                  // seit Wetter W5a
                 case "--ziel" -> ziel = new File(args[++i]);
                 case "--ffmpeg" -> ffmpeg = args[++i];
                 case "--png" -> png = true;
@@ -169,6 +172,7 @@ public final class Ausgabe {
         String stempel = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"));
         long n0 = System.nanoTime();
         try (Aufnahme a = new Aufnahme(m, o, s -> System.out.println("Ausgabe: " + s))) {
+            a.wetter(mitWetter);                                            // seit Wetter W5a: das Wetter der Szene
             for (String f : a.fehler) System.out.println("Ausgabe: Regie: " + f);
             if (pf != null) {
                 File z = ziel != null ? ziel : new File(m.fotos(), "Postkarte_" + stempel + "_" + pf.schluessel + ".png");
@@ -275,6 +279,7 @@ public final class Ausgabe {
         com.dan.steuerhaus.ton.Ereignisklang ereignisse = mitTon ? new com.dan.steuerhaus.ton.Ereignisklang(1959, rate) : null;   // seit S8c
         com.dan.steuerhaus.ton.WavDatei wd = mitTon ? new com.dan.steuerhaus.ton.WavDatei(wav, rate) : null;
         float[] tl = new float[rate], tr = new float[rate];
+        double[] donnerBis = {Double.NaN};                                  // seit Wetter W5a: bis wohin der Donner gesetzt ist
         long[] spitze = {0};
         double[] langsamst = {0};
         try (Kodierer k = ff != null ? new Kodierer.Ffmpeg(ff, ziel, o.breite(), o.hoehe(), o.bilderJeS(), crf) : new Kodierer.PngFolge(ziel, o.breite(), o.hoehe())) {
@@ -289,6 +294,7 @@ public final class Ausgabe {
                     long nb0 = a.bilder() - 1;
                     int m = (int) (Math.round((nb0 + 1) * rate / o.bilderJeS()) - Math.round(nb0 * rate / o.bilderJeS()));
                     klang.setze(com.dan.steuerhaus.ton.Tonwerte.aus(a.b, a.b.zustand()));
+                    com.dan.steuerhaus.ton.Tonwerte.donner(a.b, klang, donnerBis);   // seit Wetter W5a: je Blitz ein Donner, wie in der App
                     klang.rechne(tl, tr, 0, m);
                     com.dan.lauf.Buehne.Zustand zs = a.b.zustand();                             // seit S8c: die Ereignisse der Szene dazu
                     if (zs != null && zs.blick != null) ereignisse.setze(a.b, zs.blick.ost, zs.blick.nord, zs.blick.hoehe, zs.blick.richtung);
@@ -328,7 +334,7 @@ public final class Ausgabe {
         }
         if (wd != null) {
             wd.close();
-            System.out.printf(Locale.GERMAN, "Ausgabe: Ton %.1f s, %d Möwenrufe → %s%n", wd.frames() / (double) rate, klang.rufe(), wav.getName());
+            System.out.printf(Locale.GERMAN, "Ausgabe: Ton %.1f s, %d Möwenrufe, %d Donner → %s%n", wd.frames() / (double) rate, klang.rufe(), klang.donner(), wav.getName());
             if (ff != null) ton(ff, ziel, wav);
         }
         long n = a.bilder();

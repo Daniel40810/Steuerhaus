@@ -228,6 +228,10 @@ public final class Szenenapp {
     /** Seit Y2 (Werkbuch HalligHooge 153): das Pult der Regler im Live-Lauf. */
     final com.dan.steuerhaus.regler.Reglerpult reglerPult = new com.dan.steuerhaus.regler.Reglerpult();
     private final ProtokollPaneel protokollPaneel;
+    /** Seit Wetter W4 (Wetter-Werkbuch 7): das Wetter im Bedienfeld (Wahl, Wind, Aufzeichnung, Wetterkarte). */
+    private final WetterPaneel wetterPaneel;
+    /** Seit Wetter W4: bis wohin (Uhr des Bilds) die Blitze schon einen Donner bekommen haben. */
+    private double donnerBis = Double.NaN;
 
     Szenenapp(Manifest m, Szenen szenen, Einstellungen e, Optionen o) throws Exception {
         this.manifest = m;
@@ -241,6 +245,9 @@ public final class Szenenapp {
         sondenPaneel = new SondenPaneel(zone);
         leistungPaneel = new LeistungPaneel();
         protokollPaneel = new ProtokollPaneel(protokoll);
+        wetterPaneel = new WetterPaneel(() -> buehne);                      // seit Wetter W4
+        wetterPaneel.aufzeichnenVorgabe = e.wahr("wetter.aufzeichnen", false);
+        wetterPaneel.beiAufzeichnen = an -> einstellungen.setze("wetter.aufzeichnen", an);
         String q = e.text("qualitaet", "hoch");
         if (q.equals("auto")) qualitaet.automatisch(true);
         else for (com.dan.steuerhaus.analyse.Qualitaet.Stufe st : com.dan.steuerhaus.analyse.Qualitaet.Stufe.values())
@@ -398,6 +405,7 @@ public final class Szenenapp {
             SwingUtilities.invokeLater(() -> hf.fassungen(fassungen(b.geraet)));
             SwingUtilities.invokeLater(() -> start.text("Das Szenario wird geöffnet …"));
             verdrahten(b);
+            b.wetterDerSzene(true);                                         // seit Wetter W4 (WF29 A): jede Szene bringt ihr Wetter
             waehle(b, s0);
             Ansicht a0 = szenen.ansicht(einstellungen.text("ansicht", ""));
             if (o.szenario() == null && a0 != null && s0.schluessel.equals(einstellungen.text("szenario", ""))) {
@@ -731,6 +739,7 @@ public final class Szenenapp {
         hf.links.abschnitt(new Abschnitt("lesezeichen", "Lesezeichen", lzListe));
         hf.rechts.abschnitt(new Abschnitt("zeit", "Zeit", bedienung.zeit()));
         hf.rechts.abschnitt(new Abschnitt("ebenen", "Ebenen", bedienung.ebenen()));
+        hf.rechts.abschnitt(new Abschnitt("wetter", "Wetter", wetterPaneel));   // seit Wetter W4 (WF28 A, WF32 A)
         hf.rechts.abschnitt(new Abschnitt("foto", "Foto (Referenz)", bedienung.foto()));
         hf.rechts.abschnitt(new Abschnitt("messblick", "Messblick", bedienung.mess()));
         // seit W5 (F215 A)
@@ -772,7 +781,7 @@ public final class Szenenapp {
     static List<Arbeitsbereich> arbeitsbereiche() {
         return List.of(
                 new Arbeitsbereich("betrachten", "Betrachten", false, false, true, null),
-                new Arbeitsbereich("steuern", "Steuern", true, true, true, Set.of("szenarien", "ansichten", "lesezeichen", "zeit", "ebenen", "foto")),
+                new Arbeitsbereich("steuern", "Steuern", true, true, true, Set.of("szenarien", "ansichten", "lesezeichen", "zeit", "ebenen", "wetter", "foto")),
                 new Arbeitsbereich("messen", "Messen", false, true, true, Set.of("zeit", "messblick", "sonden")),
                 new Arbeitsbereich("werkstatt", "Werkstatt", false, true, true, Set.of("leistung", "protokoll")),
                 // seit Y2: das Labor – Regler, Zeit und Sonden; der Katalog bleibt zu
@@ -859,6 +868,10 @@ public final class Szenenapp {
             Regiebuch x = rb;
             b.neu("regie.rundgang." + (++rn), "Regie/Rundgang", x.name, null, () -> kapitelStarten(x)).hilfe(x.beschreibung + " – Klick oder Eingabe: weiter, Maus ziehen: umsehen.");
         }
+        // seit Wetter W4: das Wetter über Befehle (wie die Wahl im Bedienfeld)
+        b.neu("wetter.szene", "Wetter", "Wetter der Szene", null, () -> wetterBefehl(null)).hilfe("Das Wetter der Zeile wetter im Szenario, ohne sie live.");
+        b.neu("wetter.live", "Wetter", "Live-Wetter über Hooge", null, () -> wetterBefehl("live"));
+        b.neu("wetter.aus", "Wetter", "Wetter aus", null, () -> wetterBefehl("aus"));
         b.neu("startseite", "Datei", "Startseite", "HOME", this::startseiteZeigen).hilfe("Atlas, Infotafeln und Kacheln; die Szene ruht so lange.");
         b.neu("beenden", "Datei", "Beenden", "ctrl Q", this::schliessenUndZu);
         // Ansicht
@@ -1024,7 +1037,10 @@ public final class Szenenapp {
         Buehne.Zustand z = b.zustand();
         tonTakt(b, z);
         String ag = ausgabeStand;
-        hf.einblendung(ag != null ? ag : b.wechselt() ? "Das Szenario wird geöffnet …" : z.text(zone, pegel) + (z.live && !regler.neutral() ? " · Labor: " + regler.text() : ""));
+        String wk = b.wetterKurz();                                         // seit Wetter W4 (WF32 A): die Wetterzeile
+        hf.einblendung(ag != null ? ag : b.wechselt() ? "Das Szenario wird geöffnet …" : z.text(zone, pegel) + (z.live && !regler.neutral() ? " · Labor: " + regler.text() : "")
+                + (wk.isEmpty() ? "" : " · " + wk));
+        wetterPaneel.takt(b);
         Einblendungen eb = ein;
         if (eb != null && !b.wechselt())
             try {
@@ -1853,7 +1869,9 @@ public final class Szenenapp {
         javax.swing.JCheckBox unschaerfe = new javax.swing.JCheckBox("Bewegungsunschärfe (8 Teilbilder, Verschluss 180°)", true);
         javax.swing.JCheckBox korn = new javax.swing.JCheckBox("Filmkorn (Vision3 250D)", manifest.korn() > 0);
         javax.swing.JCheckBox einbl = new javax.swing.JCheckBox("Einblendungen wie im Regiebuch", true);
-        javax.swing.JCheckBox mitTon = new javax.swing.JCheckBox("Ton (Wind, Brandung, Möwen)", true);
+        javax.swing.JCheckBox mitTon = new javax.swing.JCheckBox("Ton (Wind, Brandung, Möwen, Regen, Donner)", true);
+        Buehne bw = buehne;                                                 // seit Wetter W5a
+        javax.swing.JCheckBox mitWetter = new javax.swing.JCheckBox("Wetter der Szene (Wolken, Regen, Schnee, Gewitter)", bw == null || bw.wetterAn());
         javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 0, 6));
         p.add(new javax.swing.JLabel("Regiebuch"));
         p.add(buch);
@@ -1863,6 +1881,7 @@ public final class Szenenapp {
         p.add(korn);
         p.add(einbl);
         p.add(mitTon);
+        p.add(mitWetter);
         p.add(new javax.swing.JLabel("Ablage: " + manifest.videos().getAbsolutePath()));
         int r = javax.swing.JOptionPane.showConfirmDialog(hf.fenster, p, "Video ausgeben", javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE);
         if (r != javax.swing.JOptionPane.OK_OPTION) return;
@@ -1872,6 +1891,7 @@ public final class Szenenapp {
         if (!korn.isSelected()) a.add("--ohne-korn");
         if (!einbl.isSelected()) a.add("--ohne-einblendung");
         if (!mitTon.isSelected()) a.add("--ohne-ton");
+        if (!mitWetter.isSelected()) a.add("--ohne-wetter");
         starteAusgabe(a, "Video „" + name + "“");
     }
 
@@ -2976,12 +2996,32 @@ public final class Szenenapp {
         protokoll.schreibe("Ton", "an, Lautstärke " + a.lautstaerke());
     }
 
+    /** Seit Wetter W4: Wetter über einen Befehl; null: das Wetter der Szene. */
+    private void wetterBefehl(String w) {
+        Buehne b = buehne;
+        if (b == null) return;
+        if (w == null) b.wetterDerSzene(true);
+        else {
+            b.wetterDerSzene(false);
+            b.windRegie(Buehne.setzeWetter(b.wetter(), w));
+        }
+        protokoll.schreibe("Wetter", w == null ? "der Szene" : w);
+    }
+
     /** Je Takt der Oberfläche: die Werte des Klangs aus dem Zustand; stumm, solange die Szene ruht (Startseite, Ausgabe). */
     private void tonTakt(Buehne b, Buehne.Zustand z) {
         com.dan.steuerhaus.ton.Ausgang t = ton;
         if (t == null) return;
         com.dan.steuerhaus.ton.Klang.Werte w = b.wechselt() ? com.dan.steuerhaus.ton.Klang.Werte.STILL : com.dan.steuerhaus.ton.Tonwerte.aus(b, z);
         t.klang.setze(w);
+        // seit Wetter W4 (WF31 A): je Blitz im Bild ein Donner, verzögert um den Weg des Schalls (340 m/s) [G]
+        double[] wt = b.wechselt() ? null : b.wetterTon();
+        if (wt != null && wt[3] > 0) {
+            double bis = wt[4];
+            if (!Double.isNaN(donnerBis) && bis > donnerBis)
+                for (double[] bl : b.blitzeZwischen(donnerBis, bis)) t.klang.donner(bl[0] - bis + bl[1] / 340.0, bl[1], (int) bl[2]);
+            donnerBis = bis;
+        } else donnerBis = wt != null ? wt[4] : Double.NaN;
         if (z != null && z.blick != null) t.ereignisse.setze(b.wechselt() ? null : b, z.blick.ost, z.blick.nord, z.blick.hoehe, z.blick.richtung);   // seit S8c
         t.stumm(b.ruht() || (seite != null && seite.sichtbar()) || !einstellungen.wahr("ton", true));
         if (o.sekunden() > 0 && tonZaehler++ % 50 == 0)
@@ -3017,6 +3057,9 @@ public final class Szenenapp {
                 "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
         if (System.getProperty("szenen.daten") != null) c.add("-Dszenen.daten=" + System.getProperty("szenen.daten"));
         c.addAll(List.of("-cp", System.getProperty("java.class.path"), "com.dan.steuerhaus.ausgabe.Ausgabe", "--manifest", manifest.datei.getPath()));
+        args = new ArrayList<>(args);
+        // seit Wetter W5a: die Ausgabe zeigt das Wetter der Szene; ist es hier aus, auch dort
+        if (b != null && !b.wetterAn() && !args.contains("--ohne-wetter")) args.add("--ohne-wetter");
         protokoll.schreibe("Ausgabe", was + ": " + String.join(" ", args));
         c.addAll(args);
         Process p;

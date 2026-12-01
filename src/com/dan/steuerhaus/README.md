@@ -363,3 +363,27 @@ Schema Stufe 5 (Sichten `HH_ANALYSE_V`, `HH_TIDE_VERLAUF_V`, `HH_MITTELWASSER_V`
 | `ton.Ereignisklang` | seit K4: Hufschlag je Tritt nach dem Belag („Huf Asphalt“ …) und rollende Räder (`Buehne.rollen`), bis 150 m |
 | `ausgabe.Ausgabe`, `buehne.Szenenapp` | seit K4: `--gespanne "s1 s2 s3"` – Standbild und Postkarte stellen die Pferdebusse dorthin, wo sie in der App gerade fahren; Vorlage „Vom Bock“ im Manifest |
 | `demo.PferdebusCheck` | Prüfung K4: Regiebuch, 4-fach zur Hanswarft mit Ton, „Weiter“ über den Halt ohne Sprung, Postkarte vom Bock (A6, 300 dpi) |
+
+## Wetter (Wetter W4, Wetter-Werkbuch 7)
+
+Seit Wetter W4 (WF28–WF33 A) liegt das Wetter der Wetter-Engine über allen Ansichten der Anwendung – Betrachter, Rundgang,
+Kutschblick, Bord –, weil sie dieselbe Bühne zeigen.
+
+| Teil | Aufgabe |
+|---|---|
+| `buehne.WetterPaneel` | Abschnitt „Wetter“ im Bedienfeld (offen im Arbeitsbereich Steuern): Wahl (Wetter der Szene, live über Hooge, aus, Regiebücher der Regie und der Ablage, Aufzeichnungen der Ablage, Lagen), „Wind der Regie treibt das Bild“, „Live-Wetter aufzeichnen“ (Einstellung `wetter.aufzeichnen`), Wetterkarte (Lage, Bft und Böen, Niederschlag, Sicht, Temperatur, Wolken, Luftdruck, Gewitter, Schneedecke, nächste Lage, Quelle und Stand), Ablage |
+| `Szenenapp` | schaltet `Buehne.wetterDerSzene` ein (jede Szene bringt ihr Wetter: Zeile `szenario.<name>.wetter`, ohne sie live), hängt die Wetterzeile an die Statuszeile, Befehle „Wetter der Szene“, „Live-Wetter über Hooge“, „Wetter aus“ |
+| `ton.Klang` | dazu Regen (Rauschen um 4,5 kHz und Prasseln), Hagel (härteres Prasseln) und Donner (`donner(in, Abstand, Art)`: braunes Rauschen in Schüben, nah mit Knall, fern tiefer und länger) |
+| `ton.Tonwerte.mitWetter` | Regen = lg(1 + R)/lg 31, Hagel, Schnee dämpft den Wind und die Möwen; Donner je Blitz des Bilds (`Buehne.blitzeZwischen`), verzögert um Abstand/340 m/s |
+
+Prüfung: `SteuerhausCheck`, Teil 6h2 (Regen und Hagel hörbar, Donner nach dem Weg des Schalls, Regeln; Hörprobe `W4_Ton_Gewitter.wav`).
+
+Seit Wetter W5a (Wetter-Werkbuch 8) zeigen auch die Ausgaben das Wetter der Szene:
+
+| Teil | Aufgabe |
+|---|---|
+| `ausgabe.Aufnahme.wetter(an)` | das Wetter der Szene in Film, Standbild, Postkarte und Vergleich (`Buehne.wetterFilm`: ohne Live-Wetter; nach jedem Sprung der Zeit läuft das Wetter vom Beginn der Szene vor, damit die Schneedecke stimmt) |
+| `ausgabe.Ausgabe` | Wetter an, `--ohne-wetter` aus; im Ton Regen, Hagel und je Blitz ein Donner (`ton.Tonwerte.donner`, wie die App); der Dialog „Video ausgeben“ hat den Schalter „Wetter der Szene“, und ist das Wetter in der App aus, startet jede Ausgabe ohne |
+| `buehne.Vorschau` | das Bild eines Szenarios mit dem Wetter seiner Szene, die Bilder der Ansichten ohne Wetter (sie zeigen den Ort; seit W5c); die Zeit des Bilds eines Szenarios aus dem Manifest (`vorschau.szenario.<name> = <UTC>`, sonst sein Beginn); `-Dvorschau.nur=szenario_a,ansicht_b` rechnet nur diese |
+
+Prüfung: `demo.WetterFilmCheck` (Gewitter im Film mit Donner, zweimal derselbe Film, Schneesturm ab 15:20, Vorschaubilder).

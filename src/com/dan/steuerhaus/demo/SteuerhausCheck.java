@@ -283,6 +283,8 @@ public final class SteuerhausCheck {
 
         teil("6h Ton (X5)");
         toene(bilder);
+        teil("6h2 Ton des Wetters (Wetter W4)");
+        toeneWetter(bilder);
 
         teil("6i Vergleich (Y1)");
         vergleiche(m, sz, bilder);
@@ -711,6 +713,63 @@ public final class SteuerhausCheck {
             hoerprobe(new File(bilder, "X5_Ton_ruhig.wav"), new com.dan.steuerhaus.ton.Klang.Werte(4, 300, 0.1, 0.9, 1, 0.9, 0.7));
             hoerprobe(new File(bilder, "X5_Ton_sturm.wav"), new com.dan.steuerhaus.ton.Klang.Werte(19, 80, 1, 0.8, 0.6, 0.1, 0));
             info("Hörproben", "X5_Ton_ruhig.wav, X5_Ton_sturm.wav (je 20 s)");
+        }
+    }
+
+    /**
+     * Seit Wetter W4 (Wetter-Werkbuch 7, WF31 A): Prüfstein 1 Regen und Hagel hörbar (gegen still, gleicher Wind), Prüfstein 2
+     * der Donner kommt nach dem Weg des Schalls (vorher so leise wie still, danach laut; 1,7 km: nach 5 s), Prüfstein 3 die
+     * Regeln von {@code Tonwerte.mitWetter}. Mit {@code bilder} die Hörprobe W4_Ton_Gewitter.wav (20 s: Regen, drei Donner).
+     */
+    static void toeneWetter(File bilder) throws Exception {
+        var still = new com.dan.steuerhaus.ton.Klang.Werte(4, 0, 0, 0, 0, 0, 0, 0, 0);
+        var regen = new com.dan.steuerhaus.ton.Klang.Werte(4, 0, 0, 0, 0, 0, 0, 0.6, 0);
+        var hagel = new com.dan.steuerhaus.ton.Klang.Werte(4, 0, 0, 0, 0, 0, 0, 0.3, 0.8);
+        double[] p0 = klangPegel(still, 6, 11), pr = klangPegel(regen, 6, 11), ph = klangPegel(hagel, 6, 11);
+        double dbR = 20 * Math.log10(pr[2] / Math.max(1e-9, p0[2])), dbH = 20 * Math.log10(ph[2] / Math.max(1e-9, p0[2]));
+        pruefe(dbR >= 6 && dbH >= 6 && pr[3] == 1 && pr[1] <= 1, "W4 Prüfstein 1: Regen (60 %) und Hagel hörbar gegen still bei gleichem Wind, gleich bei gleichem Saatwert",
+                String.format(java.util.Locale.GERMAN, "Regen +%.1f dB, Hagel +%.1f dB, Spitze %.2f", dbR, dbH, pr[1]), "≥ 6 dB, ≥ 6 dB, ≤ 1");
+        int rate = 48000;
+        var k = new com.dan.steuerhaus.ton.Klang(5, rate);
+        k.setze(still);
+        float[] l = new float[rate], r = new float[rate];
+        k.rechne(l, r, 0, rate);                                            // einschwingen
+        k.donner(1700 / 340.0, 1700, 0);
+        double[] rms = new double[10];
+        for (int s = 0; s < 10; s++) {
+            k.rechne(l, r, 0, rate);
+            double q = 0;
+            for (int i = 0; i < rate; i++) q += l[i] * l[i] + r[i] * r[i];
+            rms[s] = Math.sqrt(q / (2.0 * rate));
+        }
+        double vorher = Math.max(rms[3], rms[4]), danach = Math.max(rms[5], rms[6]);
+        pruefe(danach > 4 * vorher && k.donner() == 1, "W4 Prüfstein 2: Donner nach dem Weg des Schalls (1,7 km: 5 s)",
+                String.format(java.util.Locale.GERMAN, "RMS 3–5 s %.4f, 5–7 s %.4f (× %.1f), Donner %d", vorher, danach, danach / Math.max(1e-9, vorher), k.donner()), "× > 4");
+        var ohne = com.dan.steuerhaus.ton.Tonwerte.werte(6, 6, 0, 0, 1.7, 1.9, 20, Double.NaN, 20);
+        var mitR = com.dan.steuerhaus.ton.Tonwerte.mitWetter(ohne, new double[] {30, 0, 0, 3, 0});
+        var mitS = com.dan.steuerhaus.ton.Tonwerte.mitWetter(ohne, new double[] {0, 0, 2, 0, 0});
+        var aus = com.dan.steuerhaus.ton.Tonwerte.mitWetter(ohne, null);
+        boolean ok3 = Math.abs(mitR.regen() - 1) < 1e-6 && mitR.moewen() == 0 && mitS.wind() < ohne.wind() && aus == ohne && ohne.regen() == 0;
+        pruefe(ok3, "W4 Prüfstein 3: Regeln – 30 mm/h voller Regen ohne Möwen, Schnee dämpft den Wind, ohne Wetter unverändert",
+                String.format(java.util.Locale.GERMAN, "Regen %.2f, Möwen %.2f; Wind im Schnee %.1f gegen %.1f m/s", mitR.regen(), mitR.moewen(), mitS.wind(), ohne.wind()), "ja");
+        if (bilder != null) {
+            bilder.mkdirs();
+            var g = new com.dan.steuerhaus.ton.Klang(1958, rate);
+            g.setze(new com.dan.steuerhaus.ton.Klang.Werte(9, 70, 0, 0, 0.3, 0, 0, 0.75, 0.1));
+            g.donner(2.0, 900, 0);
+            g.donner(9.0, 4500, 0);
+            g.donner(14.0, 12000, 1);
+            try (var wd = new com.dan.steuerhaus.ton.WavDatei(new File(bilder, "W4_Ton_Gewitter.wav"), rate)) {
+                for (int s = 0; s < 20; s++) {
+                    g.rechne(l, r, 0, rate);
+                    for (int i = 0; i < rate; i++) {
+                        l[i] *= 0.8f;
+                        r[i] *= 0.8f;
+                    }
+                    wd.schreibe(l, r, 0, rate);
+                }
+            }
+            info("Hörprobe", "W4_Ton_Gewitter.wav (20 s: Regen 75 %, Donner in 0,9, 4,5 und 12 km)");
         }
     }
 
