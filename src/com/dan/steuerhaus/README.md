@@ -21,7 +21,8 @@ com.dan.steuerhaus.ui       + Swing, FStyle         Hauptfenster, Dock, Abschnit
                                                     Befehlspalette, Startbild, Statuszeile, Hinweis, UeberFenster
 com.dan.steuerhaus.buehne   + com.dan.lauf, core,   Szenenapp, Katalog, Bedienung, Zeitleiste, FotoFenster, SchnittFenster, Vorschau,
                               render.overlay,       Einblendungen, Orte, Regisseur, Kinobild, LesezeichenListe,
-                                                    SondenPaneel, LeistungPaneel, ProtokollPaneel, Vergleichsfenster (W5)
+                                                    SondenPaneel, LeistungPaneel, ProtokollPaneel, Vergleichsfenster (W5),
+                                                    StudioPaneel (seit WH2, Werkbuch Wellenstudio 12)
                               com.dan.kino
 com.dan.steuerhaus.vergleich wie atlas            Vergleich, Mappe, Vergleichsansicht, Spieler (seit Y1)
 com.dan.steuerhaus.jahr     wie atlas               Jahresauftrag, Jahresmappe, Zeitplan, Jahresbild, Jahresansicht, Jahresfenster (Y3)
@@ -387,3 +388,8 @@ Seit Wetter W5a (Wetter-Werkbuch 8) zeigen auch die Ausgaben das Wetter der Szen
 | `buehne.Vorschau` | das Bild eines Szenarios mit dem Wetter seiner Szene, die Bilder der Ansichten ohne Wetter (sie zeigen den Ort; seit W5c); die Zeit des Bilds eines Szenarios aus dem Manifest (`vorschau.szenario.<name> = <UTC>`, sonst sein Beginn); `-Dvorschau.nur=szenario_a,ansicht_b` rechnet nur diese |
 
 Prüfung: `demo.WetterFilmCheck` (Gewitter im Film mit Donner, zweimal derselbe Film, Schneesturm ab 15:20, Vorschaubilder).
+
+
+## Seit WH2 (Werkbuch Wellenstudio 12, WSF29 A): das Wellenstudio
+
+`buehne.StudioPaneel` ist der Abschnitt „Wellenstudio“ im rechten Dock (Arbeitsbereich „Studio“, Strg+6; Befehl „Ansicht › Wellenstudio“, Strg+Alt+W; `-Dstudio=an` startet damit). Er stellt `com.dan.lauf.Studiofenster`: an/aus, hier verankern, Größe (weit 512 × 512 m zu 1 m, fein 128 × 256 m zu 0,5 m), Lage aus dem Szenario oder eigene Werte (Hs, Tp, Richtung, Spreizung, Wind, Windrichtung, Schwebstoff; der Aufschlag auf den Wasserstand gilt immer), Schichten (Schaum, Walze, Lippe, Gischt, kurze Wellen), neu anlaufen, neu setzen. Standbild (nach `app.fotos`) und Video von 20 s (nach `ausgabe.videos`, über ffmpeg) nimmt er vom Bildschirm, so ist darauf, was man sieht. Das Referenzfoto (Wellen 1–5 aus `studio.referenzen`, Vorgabe `docs/img/referenz`) liegt als Schieber oder überblendet über dem Bild. Darunter die Lage des Szenarios am Rand, was im Löser gilt (mit Gefälle des Strands und Iribarren-Zahl) und Schritte je Bild.

@@ -230,6 +230,8 @@ public final class Szenenapp {
     private final ProtokollPaneel protokollPaneel;
     /** Seit Wetter W4 (Wetter-Werkbuch 7): das Wetter im Bedienfeld (Wahl, Wind, Aufzeichnung, Wetterkarte). */
     private final WetterPaneel wetterPaneel;
+    /** Seit WH2 (Werkbuch Wellenstudio 12, WSF29 A): das Wellenstudio an Ort und Stelle im Bedienfeld. */
+    private final StudioPaneel studioPaneel;
     /** Seit Wetter W4: bis wohin (Uhr des Bilds) die Blitze schon einen Donner bekommen haben. */
     private double donnerBis = Double.NaN;
 
@@ -248,6 +250,9 @@ public final class Szenenapp {
         wetterPaneel = new WetterPaneel(() -> buehne);                      // seit Wetter W4
         wetterPaneel.aufzeichnenVorgabe = e.wahr("wetter.aufzeichnen", false);
         wetterPaneel.beiAufzeichnen = an -> einstellungen.setze("wetter.aufzeichnen", an);
+        // seit WH2: Standbild nach app.fotos, Video nach ausgabe.videos, Referenzfotos aus docs/img/referenz (relativ zum Arbeitsordner)
+        studioPaneel = new StudioPaneel(() -> buehne, () -> hf != null ? hf.leinwand : null, m::fotos, m::videos,
+                () -> new File(m.text("studio.referenzen", "docs" + File.separator + "img" + File.separator + "referenz")));
         String q = e.text("qualitaet", "hoch");
         if (q.equals("auto")) qualitaet.automatisch(true);
         else for (com.dan.steuerhaus.analyse.Qualitaet.Stufe st : com.dan.steuerhaus.analyse.Qualitaet.Stufe.values())
@@ -447,6 +452,8 @@ public final class Szenenapp {
                 com.dan.steuerhaus.regler.Reglerwerte rw = com.dan.steuerhaus.regler.Reglerwerte.lies(o.regler());
                 SwingUtilities.invokeLater(() -> reglerPult.stelle(rw));
             }
+            // seit WH2: -Dstudio=an startet mit dem Wellenstudio (Läufe, Sichtprüfung)
+            if ("an".equalsIgnoreCase(System.getProperty("studio"))) SwingUtilities.invokeLater(() -> studioPaneel.setzeAn(true));
             if (o.sekunden() > 0) probe(b, o.sekunden(), n0);
             b.laufen();
         } catch (Throwable e) {
@@ -749,6 +756,9 @@ public final class Szenenapp {
         hf.rechts.abschnitt(new Abschnitt("protokoll", "Protokoll", protokollPaneel));
         // seit Y2: das Pult der Regler (Arbeitsbereich Labor)
         hf.rechts.abschnitt(new Abschnitt("regler", "Regler (Labor)", reglerPult));
+        // seit WH2 (Werkbuch Wellenstudio 12): das Wellenstudio (Arbeitsbereich Studio)
+        hf.rechts.abschnitt(new Abschnitt("studio", "Wellenstudio", studioPaneel));
+        studioPaneel.meldung = t -> hf.hinweis(t, Hinweis.Art.INFO);
         reglerPult.aenderung = w -> reglerSetzen(w, false);
         reglerPult.eingriff = w -> reglerSetzen(w, true);
         reglerPult.live = this::liveStarten;
@@ -786,7 +796,9 @@ public final class Szenenapp {
                 new Arbeitsbereich("messen", "Messen", false, true, true, Set.of("zeit", "messblick", "sonden")),
                 new Arbeitsbereich("werkstatt", "Werkstatt", false, true, true, Set.of("leistung", "protokoll")),
                 // seit Y2: das Labor – Regler, Zeit und Sonden; der Katalog bleibt zu
-                new Arbeitsbereich("labor", "Labor", false, true, true, Set.of("regler", "zeit", "sonden")));
+                new Arbeitsbereich("labor", "Labor", false, true, true, Set.of("regler", "zeit", "sonden")),
+                // seit WH2 (Werkbuch Wellenstudio 12): das Studio – Wellenstudio, Zeit, Wetter; der Katalog bleibt zu
+                new Arbeitsbereich("studio", "Studio", false, true, true, Set.of("studio", "zeit", "wetter")));
     }
 
     /** Alle Befehle der App (Menü, Tasten, Palette). Läuft ohne Fenster (SteuerhausCheck). */
@@ -885,6 +897,10 @@ public final class Szenenapp {
         b.neu("dock.rechts", "Ansicht", "Bedienfeld", "F2", () -> hf.rechts.klappe()).schalter(() -> hf != null && hf.rechts.offen());
         b.neu("dock.unten", "Ansicht", "Zeitleiste", "F3", () -> hf.unten.klappe()).schalter(() -> hf != null && hf.unten.offen());
         b.neu("kino", "Ansicht", "Nur das Bild", "F11", () -> hf.kinoblick(!hf.imKino())).schalter(() -> hf != null && hf.imKino());
+        // seit WH2 (Werkbuch Wellenstudio 12): das Wellenstudio an Ort und Stelle
+        b.neu("studio", "Ansicht", "Wellenstudio", "ctrl alt W", () -> studioPaneel.umschalten())
+                .schalter(() -> buehne != null && buehne.studio().an)
+                .hilfe("Der Boussinesq-Löser rechnet ein Fenster am Ufer im Blick, mit Boden, Wasserstand, Seegang und Wind der Szene; Regler im Abschnitt „Wellenstudio“ (Arbeitsbereich Studio, Strg+6).");
         for (Thema t : Thema.values()) b.neu("thema." + t.schluessel(), "Ansicht/Thema", t.name, null, () -> hf.thema(t)).schalter(() -> Thema.aktuell() == t);
         b.neu("palette", "Ansicht", "Befehlspalette", "ctrl K", () -> hf.palette());
         // Einblendungen (W2): alle an und aus, je Teil für den Arbeitsbereich
@@ -1068,6 +1084,7 @@ public final class Szenenapp {
         String gm = b.gangMeldung();
         if (gm != null) hf.hinweis(gm, Hinweis.Art.INFO);
         wetterPaneel.takt(b);
+        studioPaneel.takt(b);                                               // seit WH2
         Einblendungen eb = ein;
         if (eb != null && !b.wechselt())
             try {
