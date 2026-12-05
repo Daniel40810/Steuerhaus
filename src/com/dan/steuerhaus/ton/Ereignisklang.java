@@ -35,6 +35,10 @@ public final class Ereignisklang {
     /** Seit HalligHooge FG3: das Rollen eines Fahrrads gegen das eines Wagens (dB) [G]. */
     public static final double RAD_DB = -12;
     public static final int STIMMEN = 8;
+    /** Seit Seegang S10d: Schwappen, Klatschen und Glucksen bis so weit (m) [G]. */
+    public static final double UMKREIS_UFER = 80;
+
+    static boolean ufer(String art) { return art.equals("Schwappen") || art.equals("Klatschen") || art.equals("Glucksen"); }
     /** Mischung mit dem Klang [G]: ein Effektivwert von 1 in soundscape sind 104 dB; Brecher in 30 m (rund 90 dB) liegen um 0,2. */
     public static final double MISCHUNG = 1.0;
 
@@ -146,7 +150,7 @@ public final class Ereignisklang {
         List<Buehne.Ton> nah = new ArrayList<>();
         for (Buehne.Ton t : neu) {
             double d = Math.sqrt(Math.pow(t.ost() - ost, 2) + Math.pow(t.nord() - nord, 2) + Math.pow(t.hoehe() - hoehe, 2));
-            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : t.art().startsWith("Huf") ? UMKREIS_HUF : UMKREIS)) nah.add(t);
+            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : t.art().startsWith("Huf") ? UMKREIS_HUF : ufer(t.art()) ? UMKREIS_UFER : UMKREIS)) nah.add(t);
             else weit++;
         }
         nah.sort(Comparator.comparingDouble((Buehne.Ton t) -> -t.staerke() / Math.max(1, Math.hypot(t.ost() - ost, t.nord() - nord))));
@@ -193,6 +197,11 @@ public final class Ereignisklang {
             case "Überlauf" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, t.staerke());
             case "Bugschlag" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, 0.5 * t.staerke());
             case "Typhon" -> s.event(Soundscape.Kind.TYFON, x, y, z, t.staerke());
+            // seit Seegang S10d (Werkbuch 122, SF204 A): der Ton am Ufer aus dem Uferband (lauf.Uferton); Schwappen mit der
+            // Auflaufhöhe (Stärke 1 = 0,6 m) als Schwall mit Rücklauf
+            case "Schwappen" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, Math.max(0.15, t.staerke()), Math.max(0.03, 0.6 * t.staerke()));
+            case "Klatschen" -> s.event(Soundscape.Kind.KLATSCHEN, x, y, z, t.staerke());
+            case "Glucksen" -> s.event(Soundscape.Kind.GLUCKSEN, x, y, z, t.staerke());
             // seit HalligHooge K4 (F302 A): Hufschlag je Tritt, der Belag steht in der Art
             case "Huf Asphalt" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 0);
             case "Huf Pflaster" -> s.event(Soundscape.Kind.HUF, x, y, z, t.staerke(), 1);

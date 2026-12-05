@@ -308,6 +308,7 @@ public final class SteuerhausCheck {
         zuFuss(m, sz, b);
         zuFuss2(m, b, at);
         zuFuss3(m);
+        uferTon();
 
         teil("7 Bilder der Oberfläche");
         if (bilder != null) {
@@ -1886,6 +1887,22 @@ public final class SteuerhausCheck {
         for (int i = 0; i < li.length; i++) e += li[i] * li[i] + re[i] * re[i];
         pruefe(vor == a.length && k.tritte == a.length && k.gespielt == a.length && (!k.passt() || e > 0), "FG3 (F338 A): der Ereignisklang spielt den Tritt auf jedem der zehn Böden, einen unbekannten Boden nicht",
                 vor + " Tritte, danach " + k.tritte + ", Energie in 1 s " + String.format(Locale.GERMAN, "%.4f", e), a.length + ", " + a.length + ", über 0");
+    }
+
+    /** Seit Seegang S10d (Werkbuch 122): der Ton am Ufer – Schwappen, Klatschen und Glucksen im Ereignisklang. */
+    static void uferTon() {
+        var k = new com.dan.steuerhaus.ton.Ereignisklang(1963, 48000);
+        String[] arten = {com.dan.lauf.Buehne.SCHWAPPEN, com.dan.lauf.Buehne.KLATSCHEN, com.dan.lauf.Buehne.GLUCKSEN};
+        long nr = 1;
+        k.s.earY = 1.7;
+        for (String a : arten) k.spiele(new com.dan.lauf.Buehne.Ton(nr++, a, 5, 0, 0, 0.5, 0));
+        float[] li = new float[96000], re = new float[96000];
+        if (k.passt()) k.rechne(li, re, 0, 96000);
+        double e = 0;
+        boolean nan = false;
+        for (int i = 0; i < li.length; i++) { e += li[i] * li[i] + re[i] * re[i]; nan |= Float.isNaN(li[i]) || Float.isNaN(re[i]); }
+        pruefe(k.gespielt == arten.length && !nan && (!k.passt() || e > 0), "S10d: der Ereignisklang spielt Schwappen, Klatschen und Glucksen (5 m, 2 s)",
+                k.gespielt + " gespielt, Energie " + String.format(Locale.GERMAN, "%.4f", e), arten.length + ", über 0");
     }
 
     static void zuFuss2(Manifest m, Befehle b, com.dan.steuerhaus.atlas.Atlas at) {
