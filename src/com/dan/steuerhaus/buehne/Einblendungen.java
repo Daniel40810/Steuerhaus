@@ -218,6 +218,16 @@ public final class Einblendungen {
     }
 
     private final List<Kachel> sondenK = new ArrayList<>();
+    private boolean sondenAn = true;
+
+    /**
+     * Seit U1 (Sylt Werkbuch 2, F6 A): die Marken der Sonden zeigen oder nicht. Die App schaltet sie mit dem Hauptschalter
+     * (F6) aus, wenn das Manifest {@code einblendung.umfang = alles} setzt; sonst bleiben sie, wie seit W5, immer zu sehen.
+     */
+    public synchronized void sondenAn(boolean an) {
+        sondenAn = an;
+        for (Kachel k : sondenK) k.sichtbar = an;
+    }
 
     /**
      * Seit W5 (F209 A): die Marken der Sonden im Bild – je Ort {Ost, Nord, Höhe} eine Nadel mit Nummer in der Farbe der
@@ -244,7 +254,7 @@ public final class Einblendungen {
                 FontMetrics fm = g.getFontMetrics();
                 g.drawString(nr, (w - px(2) - fm.stringWidth(nr)) / 2f, (w - px(2) + fm.getAscent() - fm.getDescent()) / 2f);
             });
-            k.sichtbar = true;
+            k.sichtbar = sondenAn;
             sondenK.add(k);
         }
     }

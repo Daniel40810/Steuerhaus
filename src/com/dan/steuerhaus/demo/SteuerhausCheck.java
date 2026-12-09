@@ -163,6 +163,9 @@ public final class SteuerhausCheck {
         pruefe(zz != null && zz.name().equals("Hanswarft") && zz.ost() == 471000.5 && Orte.zeile("# nur Kommentar", "x") == null, "Zeilen von orte.txt lesen", String.valueOf(zz), "Hanswarft");
         info("Orte nach dem Manifest", orte.size() + (orte.isEmpty() ? "" : ": " + orte.stream().limit(12).map(Orte.Ort::name).toList()));
 
+        teil("6a2 Menüleiste und Einblendungen beim Start (U1, Sylt Werkbuch 2, Abschnitt 5)");
+        menueUndStart(b);
+
         teil("6b Regie (W3)");
         for (String kb : List.of("regie.abbrechen", "regie.schluessel", "regie.abspielen", "regie.speichern", "lesezeichen.setzen"))
             pruefe(b.finde(kb) != null, "Befehl " + kb, String.valueOf(b.finde(kb)), "da");
@@ -422,6 +425,72 @@ public final class SteuerhausCheck {
         root.printAll(g);
         g.dispose();
         return img;
+    }
+
+    /**
+     * Seit U1 (Sylt Werkbuch 2, Abschnitt 5 und 9): der Befehl der Menüleiste und die Regeln für den Start, ohne Fenster.
+     * Prüfstein U1-1: ohne die neuen Schlüssel im Manifest ändert sich nichts. U1-2: {@code einblendung.start = aus} stellt
+     * den Hauptschalter bei jedem Start aus und lässt die Auswahl der Teile stehen. Das Klappen im Fenster (U1-3) prüft die
+     * App selbst ({@code --menueprobe}).
+     */
+    static void menueUndStart(Befehle b) throws Exception {
+        Befehl bm = b.finde("ansicht.menue");
+        pruefe(bm != null && "F10".equals(bm.taste) && bm.istSchalter() && bm.imMenue() && b.suche(bm.name).contains(bm) && bm.an(),
+                "U1-3: Befehl „Menüleiste“ auf F10, Schalter, im Menü und in der Palette", String.valueOf(bm), "F10");
+        File ohne = manifestProbe(""), aus = manifestProbe("einblendung.start = aus\nmenue.start = zu\neinblendung.umfang = alles\n"), an = manifestProbe("einblendung.start = AN\nmenue.start = offen\n");
+        Manifest mo = Manifest.lies(ohne), ma = Manifest.lies(aus), mn = Manifest.lies(an);
+        // U1-1: ohne Schlüssel bleibt alles, wie es gemerkt ist
+        boolean gleich = true;
+        for (String alle : new String[] {null, "true", "false"}) {
+            Einstellungen e = einstellungenProbe();
+            if (alle != null) e.setze("einblendung.alle", alle);
+            e.setze("einblendung.steuern", "uhr,minikarte");
+            String vorher = e.alle().toString();
+            Szenenapp.einblendungStart(mo, e);
+            gleich &= vorher.equals(e.alle().toString());
+        }
+        Einstellungen frisch = einstellungenProbe(), zu = einstellungenProbe(), auf = einstellungenProbe();
+        zu.setze("menue.offen", false);
+        auf.setze("menue.offen", true);
+        boolean menueOhne = com.dan.steuerhaus.ui.Hauptfenster.menueStart(mo, frisch) && !com.dan.steuerhaus.ui.Hauptfenster.menueStart(mo, zu) && com.dan.steuerhaus.ui.Hauptfenster.menueStart(mo, auf);
+        pruefe(gleich && menueOhne, "U1-1: ohne die neuen Schlüssel wie bis U1 (Einstellungen unverändert; Menüleiste offen, sonst wie gemerkt)",
+                "Einstellungen " + (gleich ? "gleich" : "geändert") + ", Menüleiste " + (menueOhne ? "wie erwartet" : "falsch"), "unverändert");
+        // U1-2: einblendung.start = aus – erster Start, dann vom Benutzer eingeschaltet und gespeichert, zweiter Start
+        File tmp = File.createTempFile("steuerhaus_u1", ".properties");
+        tmp.delete();
+        Einstellungen e1 = new Einstellungen(tmp);
+        Szenenapp.einblendungStart(ma, e1);
+        boolean erster = !e1.wahr("einblendung.alle", true);
+        e1.setze("einblendung.alle", true);                                 // F6 oder ein Teil im Menü
+        e1.setze("einblendung.betrachten", "uhr,orte");
+        e1.speichern();
+        Einstellungen e2 = new Einstellungen(tmp);
+        boolean gemerktAn = e2.wahr("einblendung.alle", false);
+        Szenenapp.einblendungStart(ma, e2);
+        boolean zweiter = !e2.wahr("einblendung.alle", true) && "uhr,orte".equals(e2.text("einblendung.betrachten", ""));
+        tmp.delete();
+        pruefe(erster && gemerktAn && zweiter, "U1-2: einblendung.start = aus – bei jedem Start aus, die Auswahl der Teile bleibt",
+                "erster Start " + (erster ? "aus" : "an") + ", gespeichert " + (gemerktAn ? "an" : "aus") + ", zweiter Start " + (zweiter ? "aus, Teile uhr,orte" : "falsch"), "aus, an, aus");
+        Einstellungen e3 = einstellungenProbe();
+        e3.setze("einblendung.alle", false);
+        Szenenapp.einblendungStart(mn, e3);
+        boolean menueZu = !com.dan.steuerhaus.ui.Hauptfenster.menueStart(ma, einstellungenProbe()) && com.dan.steuerhaus.ui.Hauptfenster.menueStart(ma, auf)
+                && com.dan.steuerhaus.ui.Hauptfenster.menueStart(mn, einstellungenProbe()) && !com.dan.steuerhaus.ui.Hauptfenster.menueStart(mn, zu);
+        pruefe(e3.wahr("einblendung.alle", false) && menueZu, "einblendung.start = an stellt an; menue.start = zu gilt nur für den ersten Start, danach wie gemerkt",
+                "Hauptschalter " + (e3.wahr("einblendung.alle", false) ? "an" : "aus") + ", Menüleiste " + (menueZu ? "wie erwartet" : "falsch"), "an; zu, dann gemerkt");
+        for (File f : new File[] {ohne, aus, an}) f.delete();
+    }
+
+    private static File manifestProbe(String zeilen) throws Exception {
+        File f = File.createTempFile("steuerhaus_u1", ".steuerhaus");
+        java.nio.file.Files.writeString(f.toPath(), "app.titel = Probe\n" + zeilen, java.nio.charset.StandardCharsets.UTF_8);
+        return f;
+    }
+
+    private static Einstellungen einstellungenProbe() throws Exception {
+        File f = File.createTempFile("steuerhaus_u1", ".properties");
+        f.delete();
+        return new Einstellungen(f);
     }
 
     private static void layout(Component c) {

@@ -108,15 +108,37 @@ public final class Szenenapp {
     private final Map<String, String> rundgangBild = new LinkedHashMap<>();
     private volatile Set<Einblendungen.Teil> regieEinblendung = Set.of();
 
+    /**
+     * Seit U1 (Sylt Werkbuch 2, Abschnitt 5.2): der Hauptschalter der Einblendungen (F6, {@code einblendung.alle}) beim Start
+     * nach {@code einblendung.start} im Manifest – {@code aus}: bei jedem Start aus, gleich was zuletzt galt; {@code an}:
+     * bei jedem Start an; {@code gemerkt} oder ohne Schlüssel: wie zuletzt (wie bis U1). Die Auswahl der Teile je
+     * Arbeitsbereich ({@code einblendung.<bereich>}) bleibt in jedem Fall, wie sie gemerkt ist.
+     */
+    public static void einblendungStart(Manifest m, Einstellungen e) {
+        String s = m.text("einblendung.start", "gemerkt").strip().toLowerCase(Locale.ROOT);
+        if (s.equals("aus")) e.setze("einblendung.alle", false);
+        else if (s.equals("an")) e.setze("einblendung.alle", true);
+    }
+
+    /**
+     * Seit U1 (F6 A): Was der Hauptschalter (F6) ausschaltet. {@code einblendung.umfang = alles}: auch die Marken der
+     * Sonden und die Tafeln der Orte beim Gehen; {@code teile} oder ohne Schlüssel: nur die Teile (wie bis U1). Hinweise,
+     * Titel und Untertitel im Kino und die Zeile in Statuszeile und Titelleiste bleiben immer.
+     */
+    private boolean umfangAlles() { return manifest.text("einblendung.umfang", "teile").strip().equalsIgnoreCase("alles"); }
+
+    /** Seit U1: Sind Sondenmarken und Ortstafeln zu sehen? Nein nur, wenn der Hauptschalter aus ist und der Umfang „alles“ heißt. */
+    private boolean hudAuchMarken() { return einstellungen.wahr("einblendung.alle", true) || !umfangAlles(); }
+
     /** Die Aufrufoptionen. */
     record Optionen(String szenario, double sekunden, boolean messblick, double[] schnitt, String thema, String arbeitsbereich,
                     File einstellungen, Map<String, String> erwarte, boolean vorschau, String szenen, String regie, boolean atlas, Boolean startseite,
                     String kapitel, boolean wege, String rundgang, String vergleich, String regler, boolean jahr, boolean kalender, boolean landunter, boolean watt,
-                    boolean kutschen) {
+                    boolean kutschen, boolean menueprobe) {
         static Optionen lies(String[] a) {
             String sz = null, th = null, ab = null, szn = null, rg = null, kp = null, rd = null, vg = null, rl = null;
             double sek = 0;
-            boolean mb = false, vs = false, at = false, wg = false, jr = false, kl = false, lu = false, wt = false, ku = false;
+            boolean mb = false, vs = false, at = false, wg = false, jr = false, kl = false, lu = false, wt = false, ku = false, mp = false;
             Boolean ss = null;
             double[] sn = null;
             File ei = null;
@@ -156,6 +178,8 @@ public final class Szenenapp {
                     case "--landunter" -> lu = true;
                     // seit Z3: das Watt-Fenster nach dem ersten Bild (mit --sekunden: Probe mit Zeiten, Windstau und Bild)
                     case "--wattfenster" -> wt = true;
+                    // seit U1: mit --sekunden klappt die Probe am Ende die Menüleiste über Befehl, Griff, Alt und Kinoblick
+                    case "--menueprobe" -> mp = true;
                     case "--erwarte" -> {
                         for (String kv : a[++i].split(",")) {
                             int p = kv.indexOf('=');
@@ -165,7 +189,7 @@ public final class Szenenapp {
                     default -> { }
                 }
             }
-            return new Optionen(sz, sek, mb, sn, th, ab, ei, er, vs, szn, rg, at, ss, kp, wg, rd, vg, rl, jr, kl, lu, wt, ku);
+            return new Optionen(sz, sek, mb, sn, th, ab, ei, er, vs, szn, rg, at, ss, kp, wg, rd, vg, rl, jr, kl, lu, wt, ku, mp);
         }
     }
 
@@ -240,6 +264,7 @@ public final class Szenenapp {
         this.szenen = szenen;
         this.einstellungen = e;
         this.o = o;
+        einblendungStart(m, e);                                             // seit U1: einblendung.start = aus | an | gemerkt
         zone = ZoneId.of(m.text("app.zone", "Europe/Berlin"));
         // seit W5: Protokoll neben den Einstellungen, Sonden, Leistung, Qualität
         protokoll = new com.dan.steuerhaus.analyse.Protokoll(e.datei.getAbsoluteFile().getParentFile());
@@ -897,6 +922,9 @@ public final class Szenenapp {
         b.neu("dock.rechts", "Ansicht", "Bedienfeld", "F2", () -> hf.rechts.klappe()).schalter(() -> hf != null && hf.rechts.offen());
         b.neu("dock.unten", "Ansicht", "Zeitleiste", "F3", () -> hf.unten.klappe()).schalter(() -> hf != null && hf.unten.offen());
         b.neu("kino", "Ansicht", "Nur das Bild", "F11", () -> hf.kinoblick(!hf.imKino())).schalter(() -> hf != null && hf.imKino());
+        // seit U1 (Sylt Werkbuch 2, 5.1): die Menüleiste klappt weg; eingeklappt bleibt ein Griff, Alt blendet sie kurz ein
+        b.neu("ansicht.menue", "Ansicht", "Menüleiste", "F10", () -> hf.menueKlappen()).schalter(() -> hf == null || hf.menueleisteOffen())
+                .hilfe("Klappt die Menüleiste weg oder auf. Eingeklappt: der Griff am oberen Rand, F10, Alt (kurz) oder die Befehlspalette (Strg+K).");
         // seit WH2 (Werkbuch Wellenstudio 12): das Wellenstudio an Ort und Stelle
         b.neu("studio", "Ansicht", "Wellenstudio", "ctrl alt W", () -> studioPaneel.umschalten())
                 .schalter(() -> buehne != null && buehne.studio().an)
@@ -1399,6 +1427,7 @@ public final class Szenenapp {
     void einblendungenAnwenden() {
         Einblendungen eb = ein;
         if (eb == null) return;
+        eb.sondenAn(hudAuchMarken());                                       // seit U1: mit einblendung.umfang = alles folgen die Marken F6
         Set<Einblendungen.Teil> w;
         if (kinoAktiv || kapitelAktiv) w = regieEinblendung;
         else if (!einstellungen.wahr("einblendung.alle", true)) w = Set.of();
@@ -1831,7 +1860,7 @@ public final class Szenenapp {
             if (ortstafel != null && mf != null) ortstafel.ruhe();              // auf dem Bock oder an Bord: keine Tafel, der Besuch bleibt
             else if (ortstafel != null)
                 ortstafel.takt(gb != null && gb.steht ? gb.ost : Double.NaN, gb != null && gb.steht ? gb.nord : Double.NaN, b.hoehe(), System.currentTimeMillis(),
-                        einstellungen.wahr("gang.tafel", gangTafelVorgabe()) && !kinoAktiv && !kapitelAktiv, eb == null ? null : eb.platzUntenLinks());
+                        einstellungen.wahr("gang.tafel", gangTafelVorgabe()) && !kinoAktiv && !kapitelAktiv && hudAuchMarken(), eb == null ? null : eb.platzUntenLinks());
         } catch (RuntimeException x) {
             if (!taktFehler) x.printStackTrace();
             taktFehler = true;
@@ -3655,6 +3684,7 @@ public final class Szenenapp {
                 System.out.printf(Locale.GERMAN, "         Kino: vorbereitet in %.1f s; Überblendungen %s; Blende im Fenster %.3f ms im Mittel, größte %.3f ms (%.0f Bilder) [Auskunft, F198 A]; Merken größte %.3f ms%n",
                         rx.vorbereitet(), rx.merkenMoeglich() ? "weich (Swapchain mit TRANSFER_SRC)" : "hart (Swapchain ohne TRANSFER_SRC)", bk[0], bk[1], bk[2], rx.merkenKosten());
             }
+            if (o.menueprobe()) ok &= menueProbe();
             if (!o.erwarte().isEmpty()) ok &= erwartung();
             probeOk = ok;
             b.beenden();
@@ -3664,6 +3694,59 @@ public final class Szenenapp {
     }
 
     private Regisseur rg0() { return regisseur; }
+
+    /**
+     * Seit U1 (Sylt Werkbuch 2, Prüfstein U1-3): klappt in der laufenden App die Menüleiste über den Befehl (F10), den Griff,
+     * Alt und den Kinoblick und prüft nach jedem Schritt, was zu sehen ist. Danach steht sie wie vorher.
+     */
+    private boolean menueProbe() {
+        List<String> falsch = new ArrayList<>();
+        boolean[] vorher = new boolean[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                vorher[0] = hf.menueleisteOffen();
+                com.dan.steuerhaus.Befehl bm = befehle.finde("ansicht.menue");
+                if (bm == null || !"F10".equals(bm.taste) || !befehle.suche(bm.name).contains(bm)) falsch.add("Befehl auf F10 und in der Palette");
+                hf.menueleiste(true);
+                if (!hf.menue.isVisible() || hf.menueGriff.isVisible() || bm == null || !bm.an()) falsch.add("offen: Leiste da, Griff weg, Schalter an");
+                if (bm != null) bm.ausfuehren();
+                if (hf.menue.isVisible() || !hf.menueGriff.isVisible() || hf.menueleisteOffen() || (bm != null && bm.an())) falsch.add("F10 klappt weg: Griff da, Schalter aus");
+                int ohne = 0;
+                for (com.dan.steuerhaus.Befehl x : befehle.alle()) if (!befehle.suche(x.name).contains(x)) ohne++;
+                if (ohne > 0) falsch.add(ohne + " Befehle nicht in der Palette");
+                hf.kinoblick(true);
+                if (hf.menue.isVisible() || hf.menueGriff.isVisible()) falsch.add("Kinoblick: weder Leiste noch Griff");
+                hf.kinoblick(false);
+                if (hf.menue.isVisible() || !hf.menueGriff.isVisible() || hf.menueleisteOffen()) falsch.add("nach dem Kinoblick eingeklappt wie vorher");
+                hf.menueAltTipp();
+                if (!hf.menue.isVisible() || hf.menueGriff.isVisible() || !hf.menueZeitweise() || hf.menueleisteOffen()) falsch.add("Alt blendet die Leiste ein");
+            });
+            SwingUtilities.invokeAndWait(() -> { });                            // die Wahl des ersten Menüs
+            SwingUtilities.invokeAndWait(() -> {
+                if (javax.swing.MenuSelectionManager.defaultManager().getSelectedPath().length == 0) falsch.add("Alt wählt das erste Menü");
+                javax.swing.MenuSelectionManager.defaultManager().clearSelectedPath();
+            });
+            SwingUtilities.invokeAndWait(() -> { });                            // das Zuklappen nach der Wahl
+            SwingUtilities.invokeAndWait(() -> {
+                if (hf.menue.isVisible() || !hf.menueGriff.isVisible() || hf.menueZeitweise()) falsch.add("ohne Wahl klappt sie wieder zu");
+                hf.menueGriff.aufklappen();
+                if (!hf.menue.isVisible() || hf.menueGriff.isVisible() || !hf.menueleisteOffen()) falsch.add("der Griff klappt auf");
+                hf.menueleiste(false);
+                hf.kinoblick(true);
+                hf.menueleiste(true);                                           // im Kinoblick gewünscht: gilt danach
+                boolean imKino = !hf.menue.isVisible() && !hf.menueGriff.isVisible();
+                hf.kinoblick(false);
+                if (!imKino || !hf.menue.isVisible()) falsch.add("Wunsch im Kinoblick gilt danach");
+                hf.menueleiste(vorher[0]);
+            });
+        } catch (Exception e) {
+            System.out.println("  FEHLT  Prüfstein U1-3: " + e);
+            return false;
+        }
+        System.out.println((falsch.isEmpty() ? "  ok     " : "  FEHLT  ") + "Prüfstein U1-3: Menüleiste klappt über Befehl (F10), Griff, Alt und Kinoblick; danach "
+                + (vorher[0] ? "offen" : "eingeklappt") + " wie vorher" + (falsch.isEmpty() ? "" : "; falsch: " + falsch) + "  [neun Schritte, alle wie erwartet]");
+        return falsch.isEmpty();
+    }
 
     /** Prüfstein 6: Was beim Start aus den Einstellungen kam, gegen die Erwartung aus dem Aufruf. */
     private boolean erwartung() {
@@ -3678,6 +3761,18 @@ public final class Szenenapp {
                 ist.put("rechts", String.valueOf(hf.rechts.offen()));
                 ist.put("unten", String.valueOf(hf.unten.offen()));
                 ist.put("rechts.mass", String.valueOf(hf.rechts.mass()));
+                // seit U1: Menüleiste, Hauptschalter und Auswahl der Einblendungen, Kacheln im letzten Bild
+                ist.put("menue", String.valueOf(hf.menueleisteOffen()));
+                ist.put("einblendung.alle", String.valueOf(einstellungen.wahr("einblendung.alle", true)));
+                StringBuilder tl = new StringBuilder();
+                for (Einblendungen.Teil t : teile(bereichJetzt())) tl.append(tl.length() == 0 ? "" : "+").append(t.kennung);
+                ist.put("einblendung.teile", tl.toString());
+                Einblendungen ebj = ein;
+                StringBuilder wk = new StringBuilder();
+                if (ebj != null) for (Einblendungen.Teil t : Einblendungen.Teil.values()) if (ebj.wirksam().contains(t)) wk.append(wk.length() == 0 ? "" : "+").append(t.kennung);
+                ist.put("einblendung.wirksam", wk.toString());
+                Buehne bb = buehne;
+                ist.put("kacheln", bb == null ? "" : String.valueOf(bb.einblendung().zuletztGezeichnet));
             });
         } catch (Exception e) {
             System.out.println("  FEHLT  Prüfstein 6: " + e);

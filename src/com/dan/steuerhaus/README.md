@@ -1,6 +1,6 @@
 # com.dan.steuerhaus – der Werkzeugkasten für Szenen-Apps
 
-**Stand: DB1 Messarchiv (22.11.2026); Y1 Vergleich (21.11.2026); W5c Analyse und Betrieb (20.11.2026).** Werkbuch HalligHooge 110, 111, 113, 114, 116, 117, 121, 122, 126 bis 131. Eigenes NetBeans-Projekt neben dem Renderer (F174 A), gebunden an `com.dan.lauf` (F175 A), seit W2 an `com.dan.render.overlay` (die Kacheln der Einblendungen) und seit W3 an den Kern von `com.dan.kino` (Balken, Titel, Abspann; F194 A).
+**Stand: U1 Menüleiste und Einblendungen beim Start (09.12.2026, Sylt Werkbuch 2); DB1 Messarchiv (22.11.2026); Y1 Vergleich (21.11.2026); W5c Analyse und Betrieb (20.11.2026).** Werkbuch HalligHooge 110, 111, 113, 114, 116, 117, 121, 122, 126 bis 131. Eigenes NetBeans-Projekt neben dem Renderer (F174 A), gebunden an `com.dan.lauf` (F175 A), seit W2 an `com.dan.render.overlay` (die Kacheln der Einblendungen) und seit W3 an den Kern von `com.dan.kino` (Balken, Titel, Abspann; F194 A).
 
 Das Steuerhaus ist die Anwendung zwischen den Bauteilen von FStyle und dem Bild des Renderers. Eine Szenen-App besteht aus einem Manifest, einer Szenendatei und wenigen Zeilen Java:
 
@@ -64,6 +64,9 @@ Format wie Rezept und Szenendatei (`schluessel = wert`, `#` Kommentar):
 | `minikarte` | Rechteck der Minikarte in UTM (`Ost Nord Ost Nord`); Vorgabe: das Gitter der Nässe des Szenarios |
 | `orte.datei`, `orte.arten`, `orte.ohne`, `orte.umbenennen`, `orte.dazu.N` | Ortsnamen: Datei (Vorgabe `orte.txt` im Gebiet, aus `tools/orte/orte.py`), Arten, Ausnahmen, `Alt > Neu; …`, von Hand `Art; Name; Ost; Nord` |
 | `einblendung.mass` | Größe der Einblendungen (Vorgabe: Skalierung der Anzeige) |
+| `einblendung.start` | seit U1: der Hauptschalter der Einblendungen (F6) beim Start – `aus`: bei jedem Start aus; `an`: bei jedem Start an; `gemerkt` (Vorgabe): wie zuletzt. Die Auswahl der Teile je Arbeitsbereich bleibt immer gemerkt |
+| `einblendung.umfang` | seit U1: was F6 ausschaltet – `teile` (Vorgabe): die sechs Teile; `alles`: dazu die Marken der Sonden und die Tafeln der Orte beim Gehen. Hinweise, Titel und Untertitel im Kino und die Zeile in Statuszeile und Titelleiste bleiben immer |
+| `menue.start` | seit U1: die Menüleiste beim ersten Start – `offen` (Vorgabe) oder `zu`; danach gilt, was die App sich merkt (`menue.offen`) |
 | `regie.N` | Regiebücher, relativ zum Manifest (z. B. `regie/landunter.regie`); jede Datei kann auch Fahrten tragen |
 | `regie.aufnahmen` | Ablage der aufgenommenen Fahrten (Vorgabe `regie/aufnahmen.regie`) |
 | `ausgabe.videos`, `ausgabe.korn` | seit W4: Ablage der Videos (Vorgabe `docs/video`), Stärke des Filmkorns (1 = Vision3 250D, 0 = aus) |
@@ -76,6 +79,7 @@ Format wie Rezept und Szenendatei (`schluessel = wert`, `#` Kommentar):
 | Docks | links Katalog (F4), rechts Bedienung (F2), unten Zeitleiste (F3); Griff klicken: klappen; ziehen: Breite/Höhe |
 | Arbeitsbereiche | Betrachten (Strg+1), Steuern (Strg+2), Messen (Strg+3) |
 | Nur das Bild | F11 (Menü, Docks, Statuszeile weg; Einblendung in der Titelleiste) |
+| Menüleiste | seit U1: F10 oder Ansicht › Menüleiste klappt sie weg und auf. Eingeklappt bleibt ein schmaler Griff am oberen Rand (Klick: auf); Alt, kurz getippt, blendet sie ein, bis kein Menü mehr offen ist; die Befehlspalette erreicht weiter jeden Befehl |
 | Befehlspalette | Strg+K: Suche über alle Befehle, Szenarien und Ansichten |
 | Zeit | Leertaste Halt/weiter, Strg+→ vor, Strg+← zurück, Strg+↑/↓ Zeitraffer |
 | Messen | Strg+Umschalt+1/2/3 Partikel, LIC, Linien; Strg+J Schnitt |
@@ -90,11 +94,20 @@ Format wie Rezept und Szenendatei (`schluessel = wert`, `#` Kommentar):
 | Thema | Ansicht › Thema: Labor, Nautik |
 | Beenden | Strg+Q |
 
-Die App merkt sich Fenster, Docks, Abschnitte, Arbeitsbereich, Thema, Szenario, Ansicht, Zeitraffer und die Einblendungen je Arbeitsbereich in `%USERPROFILE%\.steuerhaus\<Titel>\einstellungen.properties` (oder `--einstellungen <datei>`).
+Die App merkt sich Fenster, Docks, Abschnitte, die Menüleiste (seit U1, `menue.offen`), Arbeitsbereich, Thema, Szenario, Ansicht, Zeitraffer und die Einblendungen je Arbeitsbereich in `%USERPROFILE%\.steuerhaus\<Titel>\einstellungen.properties` (oder `--einstellungen <datei>`).
+
+## Menüleiste und Einblendungen beim Start (U1)
+
+Seit U1 (Sylt Werkbuch 2, Abschnitt 5; 09.12.2026). Ohne die neuen Schlüssel im Manifest verhält sich eine App wie zuvor.
+
+- **Menüleiste wegklappbar** (`ui.Hauptfenster.menueleiste`, `ui.Menuegriff`): Befehl `ansicht.menue` auf F10. Im Kinoblick (F11) ist weder Leiste noch Griff zu sehen; danach gilt wieder der Zustand von vorher. Alt allein, kürzer als 0,7 s getippt, blendet die eingeklappte Leiste ein und wählt ihr erstes Menü; Alt mit einer zweiten Taste (Alt+K) und AltGr zählen nicht. Die Popups bleiben schwergewichtig.
+- **Einblendungen beim Start** (`buehne.Szenenapp.einblendungStart`): `einblendung.start = aus` stellt `einblendung.alle` bei jedem Start auf aus, bevor die Bühne öffnet. F6 zeigt die gemerkte Auswahl; ein Teil unter Ansicht › Einblendungen schaltet ihn und den Hauptschalter ein.
+- **Umfang** (`einblendung.umfang = alles`): `Einblendungen.sondenAn` und die Tafeln der Orte folgen dem Hauptschalter.
+- **Prüfung:** `SteuerhausCheck` Teil 6a2 (U1-1, U1-2, ohne Fenster); in der App `--menueprobe` (U1-3: Befehl, Griff, Alt, Kinoblick) und `--erwarte` mit den neuen Namen `menue`, `einblendung.alle`, `einblendung.teile`, `einblendung.wirksam` (Teile mit `+` getrennt), `kacheln`.
 
 ## Aufrufoptionen
 
-`--manifest`, `--szenen`, `--regie "<Name des Regiebuchs>"` (spielt das Buch im Kino ab Start; mit `--sekunden` Probe), `--szenario <k>`, `--thema <labor|nautik>`, `--arbeitsbereich <k>`, `--einstellungen <datei>`, `--sekunden <s>` (Probe: Einblendung alle 2 s, Bilder/s, Ende), `--erwarte k=v,…` (Prüfstein 6), `--messblick`, `--schnitt O1 N1 O2 N2`, `--vorschau` (Vorschaubilder des Katalogs ohne Fenster, dann Ende).
+`--manifest`, `--szenen`, `--regie "<Name des Regiebuchs>"` (spielt das Buch im Kino ab Start; mit `--sekunden` Probe), `--szenario <k>`, `--thema <labor|nautik>`, `--arbeitsbereich <k>`, `--einstellungen <datei>`, `--sekunden <s>` (Probe: Einblendung alle 2 s, Bilder/s, Ende), `--erwarte k=v,…` (Prüfstein 6), `--messblick`, `--schnitt O1 N1 O2 N2`, `--vorschau` (Vorschaubilder des Katalogs ohne Fenster, dann Ende), seit U1 `--menueprobe` (mit `--sekunden`: klappt am Ende die Menüleiste über Befehl, Griff, Alt und Kinoblick und prüft jeden Schritt).
 
 ## Über der Vulkan-Fläche
 
