@@ -473,6 +473,9 @@ public final class Szenenapp {
             if (o.kalender()) kalenderNachStart(b, o.sekunden());
             if (o.landunter()) landunterNachStart(b, o.sekunden());
             if (o.watt()) wattNachStart(b, o.sekunden());
+            // seit Sylt 2 U8d, Probe: -Dsteuerhaus.abbrueche=<Szenario>:<Nummer> öffnet die Chronik der Abbrüche und springt
+            String abp = System.getProperty("steuerhaus.abbrueche");
+            if (abp != null) abbruecheProbe(abp);
             if (o.regler() != null) {
                 com.dan.steuerhaus.regler.Reglerwerte rw = com.dan.steuerhaus.regler.Reglerwerte.lies(o.regler());
                 SwingUtilities.invokeLater(() -> reglerPult.stelle(rw));
@@ -712,11 +715,15 @@ public final class Szenenapp {
 
     /** Szenario, Ansicht und Zeit im Hauptfenster (Werte null: bleiben); seit Y3 auch aus dem Fenster des Jahrs. */
     void szeneZeigen(String szenario, String ansicht, Instant zeit) {
+        szeneZeigen(szenario, ansicht != null ? szenen.ansicht(ansicht) : null, zeit, Double.NaN);
+    }
+
+    /** Wie oben, mit einer Ansicht, die nicht in der Szenendatei stehen muss, und einem Zeitraffer danach (NaN: bleibt); seit U8d. */
+    void szeneZeigen(String szenario, Ansicht a, Instant zeit, double raffer) {
         {
             Buehne b = buehne;
             if (b == null) return;
             Szenario s = szenario != null ? szenen.szenario(szenario) : null;
-            Ansicht a = ansicht != null ? szenen.ansicht(ansicht) : null;
             Thread t = new Thread(() -> {
                 try {
                     if (s != null && szenarioJetzt != s) {
@@ -728,7 +735,11 @@ public final class Szenenapp {
                     if (a != null) {
                         ansichtJetzt = a;
                         b.ansicht(a);
-                        SwingUtilities.invokeLater(() -> katalog.zeige(null, a));
+                        if (szenen.ansicht(a.schluessel) == a) SwingUtilities.invokeLater(() -> katalog.zeige(null, a));
+                    }
+                    if (!Double.isNaN(raffer)) {
+                        b.zeitraffer(raffer);
+                        SwingUtilities.invokeLater(() -> bedienung.zeigeRaffer(raffer));
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -861,6 +872,10 @@ public final class Szenenapp {
         if (chronikDatei() != null)
             b.neu("labor.chronik", "Labor", chronikName() + " …", "ctrl shift H", this::chronikZeigen)
                     .hilfe("Landunter und Wasser über der Krone am Ort, Sturmfluten an den Pegeln, gemessen seit Oktober 2026; mit dem Sprung ins Szenario, das die Zeit abdeckt.");
+        // seit Sylt 2 U8d: die Chronik der Abbrüche am Kliff aus den Kliffgeschichten der Archive
+        if (!manifest.text("abbrueche.name", "").isEmpty())
+            b.neu("labor.abbrueche", "Labor", manifest.text("abbrueche.name", "") + " …", "ctrl shift K", this::abbruecheZeigen)
+                    .hilfe("Die Abbrüche am Kliff, die der Nachlauf über das Archiv gerechnet hat (Zeit, Ort, Menge); Doppelklick springt ins Szenario, eine Minute vor den Abbruch, mit dem Blick von See.");
         // seit DB3 (Werkbuch HalligHooge 171): Modell gegen Messung
         com.dan.steuerhaus.Guete.Auftrag gub = com.dan.steuerhaus.Guete.Auftrag.lies(manifest);
         if (gub != null)
@@ -3054,6 +3069,71 @@ public final class Szenenapp {
         chronikFenster.oeffne();
         long mit = c.ereignisse.stream().filter(e -> chronikFenster.ansicht.szene(e) != null).count();
         protokoll.schreibe("Chronik", c.ereignisse.size() + " Ereignisse, " + mit + " mit Szenario, " + sz.size() + " Szenarien aus dem Archiv");
+    }
+
+    // ------------------------------------------------------------------ seit Sylt 2 U8d: die Chronik der Abbrüche
+
+    private com.dan.steuerhaus.chronik.Abbruchfenster abbruchFenster;
+
+    /** Menü: die Abbrüche aller Szenarien mit Kliffgeschichte; der Sprung setzt Szenario, Zeit, Blick von See und Zeitraffer 10. */
+    void abbruecheZeigen() {
+        List<com.dan.steuerhaus.chronik.Abbruchfenster.Zeile> z = new ArrayList<>();
+        for (Szenario s : szenen.szenarien()) {
+            if (s.live() || s.archiv == null) continue;
+            for (com.dan.lauf.Kliffspiel.Eintrag e : com.dan.lauf.Kliffspiel.chronik(s.archiv))
+                z.add(new com.dan.steuerhaus.chronik.Abbruchfenster.Zeile(s.schluessel, s.name, e));
+        }
+        if (z.isEmpty()) {
+            hinweisUeberall("Keine Kliffgeschichte in den Archiven: tools\\lauf_U8g.cmd rechnet sie (KliffLauf)");
+            return;
+        }
+        if (abbruchFenster != null && abbruchFenster.offen()) abbruchFenster.schliesse();
+        java.awt.Window w = seite != null && seite.sichtbar() ? javax.swing.SwingUtilities.getWindowAncestor(seite.karte) : hf.fenster;
+        double abstand = 90, auge = 6;                                       // Blick von See: so weit vor dem Fuß, so hoch über NHN [G]
+        try {
+            abstand = Double.parseDouble(manifest.text("abbrueche.abstand", "90").replace(',', '.'));
+            auge = Double.parseDouble(manifest.text("abbrueche.auge", "6").replace(',', '.'));
+        } catch (NumberFormatException x) {
+            protokoll.schreibe("Abbrüche", "abbrueche.abstand oder abbrueche.auge keine Zahl: " + x.getMessage());
+        }
+        final double ab = abstand, au = auge;
+        abbruchFenster = new com.dan.steuerhaus.chronik.Abbruchfenster(w, manifest.text("abbrueche.name", "Chronik der Abbrüche"), z, zone, zl -> {
+            com.dan.lauf.Kliffspiel.Eintrag e = zl.e();
+            double ost = Double.isNaN(e.ostFuss()) ? Double.NaN : e.ostFuss() - ab;
+            Ansicht a = Double.isNaN(ost) ? null : new Ansicht("abbruch_" + e.nummer(), "Abbruch " + e.nummer(), ost, e.nord(),
+                    au, false, 90, 6, 50);
+            protokoll.schreibe("Abbrüche", "Abbruch " + e.nummer() + " " + e.zeit() + " → Szenario " + zl.szenario());
+            if (seite != null && seite.sichtbar()) ausStartseite(() -> szeneZeigen(zl.szenario(), a, e.zeit().minusSeconds(60), 10));
+            else szeneZeigen(zl.szenario(), a, e.zeit().minusSeconds(60), 10);
+            if (hf.fenster != null) hf.fenster.toFront();
+        });
+        abbruchFenster.oeffne();
+        protokoll.schreibe("Abbrüche", z.size() + " Abbrüche aus den Archiven");
+    }
+
+    /** Probe (seit U8d): nach 3 s die Chronik der Abbrüche, nach weiteren 3 s der Sprung zu „Szenario:Nummer“. */
+    private void abbruecheProbe(String was) {
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(3000);
+                SwingUtilities.invokeAndWait(this::abbruecheZeigen);
+                Thread.sleep(3000);
+                String[] p = was.split(":");
+                String sz = p.length > 1 ? p[0] : null;
+                int n = Integer.parseInt(p[p.length - 1].strip());
+                SwingUtilities.invokeAndWait(() -> {
+                    boolean ok = abbruchFenster != null && abbruchFenster.springeZu(sz, n);
+                    System.out.println("Abbrüche: Probe " + (ok ? "sprang zu Abbruch " + n + (sz == null ? "" : " in " + sz) : "fand Abbruch " + n + " nicht")
+                            + (abbruchFenster == null ? " (kein Fenster)" : ", " + abbruchFenster.liste.getModel().getSize() + " in der Liste"));
+                });
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.lang.reflect.InvocationTargetException | RuntimeException e) {
+                System.out.println("Abbrüche: Probe gescheitert: " + e);
+            }
+        }, "Abbrüche Probe");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ------------------------------------------------------------------ seit DB3: Modell gegen Messung

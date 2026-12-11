@@ -35,6 +35,8 @@ public final class Ereignisklang {
     /** Seit HalligHooge FG3: das Rollen eines Fahrrads gegen das eines Wagens (dB) [G]. */
     public static final double RAD_DB = -12;
     public static final int STIMMEN = 8;
+    /** Seit Sylt 2 U10: ein Abbruch am Kliff bis so weit (m) [G]. */
+    public static final double UMKREIS_ABBRUCH = 1500;
     /** Seit Seegang S10d: Schwappen, Klatschen und Glucksen bis so weit (m) [G]. */
     public static final double UMKREIS_UFER = 80;
 
@@ -150,7 +152,7 @@ public final class Ereignisklang {
         List<Buehne.Ton> nah = new ArrayList<>();
         for (Buehne.Ton t : neu) {
             double d = Math.sqrt(Math.pow(t.ost() - ost, 2) + Math.pow(t.nord() - nord, 2) + Math.pow(t.hoehe() - hoehe, 2));
-            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : t.art().startsWith("Huf") ? UMKREIS_HUF : ufer(t.art()) ? UMKREIS_UFER : UMKREIS)) nah.add(t);
+            if (d <= (t.art().equals("Typhon") ? UMKREIS_HORN : t.art().equals("Abbruch") ? UMKREIS_ABBRUCH : t.art().startsWith("Huf") ? UMKREIS_HUF : ufer(t.art()) ? UMKREIS_UFER : UMKREIS)) nah.add(t);
             else weit++;
         }
         nah.sort(Comparator.comparingDouble((Buehne.Ton t) -> -t.staerke() / Math.max(1, Math.hypot(t.ost() - ost, t.nord() - nord))));
@@ -197,6 +199,9 @@ public final class Ereignisklang {
             case "Überlauf" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, t.staerke());
             case "Bugschlag" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, 0.5 * t.staerke());
             case "Typhon" -> s.event(Soundscape.Kind.TYFON, x, y, z, t.staerke());
+            // seit Sylt 2 U10: ein Abbruch am Kliff (lauf.Kliffspiel; Stärke = Volumen / 1 000 m³) mit der Stimme aus v1.0
+            // (soundscape.Coast: die Grasnarbe reißt, der Block rutscht und schlägt auf, es rieselt nach)
+            case "Abbruch" -> s.event(Soundscape.Kind.ABBRUCH, x, y, z, Math.min(1, 0.3 + t.staerke()), 1000 * t.staerke());
             // seit Seegang S10d (Werkbuch 122, SF204 A): der Ton am Ufer aus dem Uferband (lauf.Uferton); Schwappen mit der
             // Auflaufhöhe (Stärke 1 = 0,6 m) als Schwall mit Rücklauf
             case "Schwappen" -> s.event(Soundscape.Kind.SCHWALL, x, y, z, Math.max(0.15, t.staerke()), Math.max(0.03, 0.6 * t.staerke()));
